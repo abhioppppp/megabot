@@ -3,6 +3,7 @@ import { FileText, LogOut, MessageSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { HealthBadges } from '@/components/HealthBadges'
+import { QuotaBadge } from '@/components/QuotaBadge'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -32,6 +33,7 @@ function AccountPanel() {
 
   return (
     <div className="mt-auto grid gap-2 border-t border-sidebar-border px-3 pt-3">
+      <QuotaBadge />
       <span className="truncate text-sm text-muted-foreground" title={email}>
         {email}
       </span>

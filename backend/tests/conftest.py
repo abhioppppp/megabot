@@ -17,9 +17,13 @@ def build_test_settings(data_dir: Path, **overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "data_dir": data_dir,
         "jwt_secret": TEST_JWT_SECRET,
-        "embedding_model": "",
+        "embedding_model": "test/embedding-model:free",
         "embedding_dim": 1024,
         "google_client_id": TEST_GOOGLE_CLIENT_ID,
+        "openrouter_api_key": "test-openrouter-key",
+        "router_models": ["test/router-a:free", "test/router-b:free"],
+        "answer_models": ["test/answer-a:free", "test/answer-b:free"],
+        "model_capabilities": {},
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)

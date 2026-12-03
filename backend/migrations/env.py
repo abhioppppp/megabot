@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from alembic import context
@@ -65,7 +66,23 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def has_running_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def run_online_migrations_in_any_context() -> None:
+    if not has_running_event_loop():
+        asyncio.run(run_migrations_online())
+        return
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(lambda: asyncio.run(run_migrations_online())).result()
+
+
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    asyncio.run(run_migrations_online())
+    run_online_migrations_in_any_context()

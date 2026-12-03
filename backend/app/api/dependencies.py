@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
+from app.llm.services import LLMServices
 from app.models import User
 from app.services.auth import find_user_by_id
 
@@ -19,8 +20,13 @@ def get_app_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+def get_llm_services(request: Request) -> LLMServices:
+    return request.app.state.llm_services
+
+
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
 SettingsDependency = Annotated[Settings, Depends(get_app_settings)]
+LLMServicesDependency = Annotated[LLMServices, Depends(get_llm_services)]
 
 
 def unauthorized(detail: str) -> HTTPException:

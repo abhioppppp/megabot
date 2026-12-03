@@ -68,6 +68,25 @@ This starts both processes:
 
 Runtime data is written to `data\` at the repo root and is git-ignored: `app.db` holds app data, chunks and search indexes, and `datasets.db` holds uploaded tables, which the SQL agent reads only through a read-only connection.
 
+## OpenRouter models
+
+List the free chat and embedding models (public, no key and no quota needed):
+
+```powershell
+Set-Location backend
+uv run python -m app.scripts.list_free_models
+```
+
+Put your choices in `.env` as `ROUTER_MODELS`, `ANSWER_MODELS` and `EMBEDDING_MODEL`, and paste the printed `MODEL_CAPABILITIES` line. Choose the embedding model before uploading documents: changing it later means re-embedding everything.
+
+Check the setup with real calls (uses about 3 to 4 of the daily requests):
+
+```powershell
+uv run python -m app.scripts.smoke_llm --yes
+```
+
+Every OpenRouter request counts against the daily limit before it is sent, including failed ones. The sidebar shows the remaining daily requests.
+
 ## Test and lint
 
 ```powershell
@@ -90,8 +109,15 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `JWT_SECRET` | Signs access tokens. Required |
 | `JWT_EXPIRE_MINUTES` | Access token lifetime, default 1440 |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID. Required; checks tokens sent to `POST /auth/google` |
-| `OPENROUTER_API_KEY` | OpenRouter key (not needed yet) |
-| `CHAT_MODEL`, `PLANNER_MODEL`, `EMBEDDING_MODEL` | OpenRouter model ids (placeholders for now) |
-| `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Fixed when the first migration runs; startup fails if it later differs |
+| `OPENROUTER_API_KEY` | OpenRouter key. Needed for any LLM or embedding call, not for startup |
+| `ROUTER_MODELS` | Comma-separated fallback list for planning and structured calls, tried in order |
+| `ANSWER_MODELS` | Comma-separated fallback list for answers, tried in order |
+| `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
+| `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
+| `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |
+| `EMBED_BATCH_SIZE` | Texts per embedding request, default 64 |
+| `DAILY_LIMIT` | OpenRouter requests per UTC day, default 50 (1000 if the account bought $10 of credits) |
+| `QUOTA_MAX_WAIT_SECONDS` | How long a call waits for the 20-per-minute limit before failing, default 30 |
+| `LLM_MAX_ATTEMPTS_PER_CALL`, `LLM_ATTEMPTS_PER_MODEL` | Retry caps, default 4 per call and 2 per model |
 | `VITE_API_URL` | API base URL for the frontend, defaults to `http://localhost:8000` |
 | `VITE_GOOGLE_CLIENT_ID` | Same value as `GOOGLE_CLIENT_ID`; used by the Google button |
