@@ -1,0 +1,12 @@
+{
+  "name": "megabot",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && uv sync --directory backend && npm install --prefix frontend",
+    "dev": "concurrently --kill-others-on-fail --names api,web --prefix-colors blue,magenta \"uv run --directory backend uvicorn app.main:app --reload --port 8000\" \"npm run dev --prefix frontend\"",
+    "db:upgrade": "uv run --directory backend alembic upgrade head"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
