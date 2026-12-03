@@ -39,6 +39,16 @@ def ensure_google_client_id(settings: Settings) -> None:
         )
 
 
+def ensure_embedding_model(settings: Settings) -> None:
+    if not settings.embedding_model:
+        raise StartupCheckError(
+            "EMBEDDING_MODEL is not set. Pick one with "
+            "'uv run python -m app.scripts.list_free_models' and add it to .env."
+        )
+    if settings.embedding_dim <= 0 or settings.embed_batch_size <= 0:
+        raise StartupCheckError("EMBEDDING_DIM and EMBED_BATCH_SIZE must be positive")
+
+
 async def ensure_schema_is_current(engine: AsyncEngine, settings: Settings) -> None:
     expected = head_revision(settings)
     actual = await current_revision(engine)
@@ -81,18 +91,17 @@ async def ensure_embedding_index(
             select(EmbeddingIndex).order_by(EmbeddingIndex.created_at.desc()).limit(1)
         )
         if active_index is None:
-            if settings.embedding_model:
-                session.add(
-                    EmbeddingIndex(model=settings.embedding_model, dimension=settings.embedding_dim)
-                )
-                await session.commit()
+            session.add(
+                EmbeddingIndex(model=settings.embedding_model, dimension=settings.embedding_dim)
+            )
+            await session.commit()
             return
         if active_index.dimension != settings.embedding_dim:
             raise StartupCheckError(
                 f"EMBEDDING_DIM is {settings.embedding_dim} but the active embedding index "
                 f"uses {active_index.dimension}."
             )
-        if settings.embedding_model and active_index.model != settings.embedding_model:
+        if active_index.model != settings.embedding_model:
             raise StartupCheckError(
                 f"EMBEDDING_MODEL is {settings.embedding_model!r} but the active embedding "
                 f"index uses {active_index.model!r}. Vectors from different models cannot be mixed."
@@ -106,6 +115,7 @@ async def run_startup_checks(
 ) -> None:
     ensure_jwt_secret(settings)
     ensure_google_client_id(settings)
+    ensure_embedding_model(settings)
     await ensure_vector_extension(engine)
     await ensure_schema_is_current(engine, settings)
     await ensure_vector_table_dimension(engine, settings)

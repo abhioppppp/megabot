@@ -36,6 +36,14 @@ def test_startup_refuses_missing_google_client_id(tmp_path: Path) -> None:
         start_app(settings)
 
 
+def test_startup_refuses_missing_embedding_model(tmp_path: Path) -> None:
+    settings = build_test_settings(tmp_path / "data", embedding_model="")
+    upgrade_database(settings)
+
+    with pytest.raises(StartupCheckError, match="EMBEDDING_MODEL"):
+        start_app(settings)
+
+
 def test_startup_refuses_dimension_that_differs_from_vector_table(tmp_path: Path) -> None:
     upgrade_database(build_test_settings(tmp_path / "data", embedding_dim=1024))
 

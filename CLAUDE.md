@@ -81,4 +81,6 @@ Fill in as they come to exist.
 - Start API and frontend (repo root): `npm run dev`
 - New migration (inside `backend`): `uv run alembic revision --autogenerate -m "message"`, then review it
 - Backend tests (inside `backend`): `uv run pytest`
+- List free OpenRouter models (inside `backend`): `uv run python -m app.scripts.list_free_models`
+- Smoke test real LLM calls, uses quota (inside `backend`): `uv run python -m app.scripts.smoke_llm --yes`
 - Frontend (inside `frontend`): `npm run lint`, `npm run build`; `npm run test` does not exist yet

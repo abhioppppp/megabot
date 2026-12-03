@@ -15,12 +15,14 @@ dependencies = [
     "python-magic-bin",
     "pyjwt>=2.15.1",
     "google-auth[requests]>=2.63.2",
+    "tenacity>=9.2.1",
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
     "pytest-asyncio",
+    "respx>=0.23.1",
 ]
 
 [tool.uv]
