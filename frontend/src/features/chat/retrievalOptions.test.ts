@@ -26,16 +26,23 @@ function document(id: string, overrides: Partial<DocumentItem> = {}): DocumentIt
 describe('resolveRetrievalOptions', () => {
   const available = [document('a'), document('b')]
 
-  it('skips retrieval when documents are off', () => {
-    expect(resolveRetrievalOptions(false, ['a'], available)).toEqual({ retrieval: 'none', documentIds: null })
+  it('skips retrieval in chat mode', () => {
+    expect(resolveRetrievalOptions('chat', ['a'], available)).toEqual({ retrieval: 'none', documentIds: null })
   })
 
   it('searches everything when nothing is selected', () => {
-    expect(resolveRetrievalOptions(true, [], available)).toEqual({ retrieval: 'rag', documentIds: null })
+    expect(resolveRetrievalOptions('documents', [], available)).toEqual({ retrieval: 'rag', documentIds: null })
   })
 
   it('drops selections that are no longer searchable', () => {
-    expect(resolveRetrievalOptions(true, ['b', 'gone'], available)).toEqual({ retrieval: 'rag', documentIds: ['b'] })
+    expect(resolveRetrievalOptions('documents', ['b', 'gone'], available)).toEqual({
+      retrieval: 'rag',
+      documentIds: ['b'],
+    })
+  })
+
+  it('asks the SQL agent in data mode without a document scope', () => {
+    expect(resolveRetrievalOptions('data', ['a'], available)).toEqual({ retrieval: 'sql', documentIds: null })
   })
 })
 

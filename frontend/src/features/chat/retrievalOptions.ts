@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Citation, RetrievalOptions } from '@/features/chat/chatApi'
 import type { DocumentItem } from '@/features/documents/documentsApi'
 import { useDocuments } from '@/features/documents/queries'
-import { useChatOptionsStore } from '@/stores/chatOptionsStore'
+import { useChatOptionsStore, type ChatMode } from '@/stores/chatOptionsStore'
 
 const SEARCHABLE_STORES: ReadonlySet<string> = new Set(['vector', 'both'])
 
@@ -17,12 +17,15 @@ export function useSearchableDocuments(): DocumentItem[] {
 }
 
 export function resolveRetrievalOptions(
-  useDocuments: boolean,
+  mode: ChatMode,
   scopedDocumentIds: string[],
   available: DocumentItem[],
 ): RetrievalOptions {
-  if (!useDocuments) {
+  if (mode === 'chat') {
     return { retrieval: 'none', documentIds: null }
+  }
+  if (mode === 'data') {
+    return { retrieval: 'sql', documentIds: null }
   }
   const availableIds = new Set(available.map((document) => document.id))
   const scoped = scopedDocumentIds.filter((id) => availableIds.has(id))
@@ -31,10 +34,10 @@ export function resolveRetrievalOptions(
 
 export function useRetrievalOptions(): () => RetrievalOptions {
   const available = useSearchableDocuments()
-  const { useDocuments, scopedDocumentIds } = useChatOptionsStore(
-    useShallow((state) => ({ useDocuments: state.useDocuments, scopedDocumentIds: state.scopedDocumentIds })),
+  const { mode, scopedDocumentIds } = useChatOptionsStore(
+    useShallow((state) => ({ mode: state.mode, scopedDocumentIds: state.scopedDocumentIds })),
   )
-  return () => resolveRetrievalOptions(useDocuments, scopedDocumentIds, available)
+  return () => resolveRetrievalOptions(mode, scopedDocumentIds, available)
 }
 
 export function sourceLabel(citation: Pick<Citation, 'filename' | 'page'>): string {

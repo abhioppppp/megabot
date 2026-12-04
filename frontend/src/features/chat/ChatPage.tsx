@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 
-import type { Citation, ChatMessage, RetrievalOptions } from '@/features/chat/chatApi'
+import type { Citation, ChatMessage, RetrievalOptions, SqlResultExtra } from '@/features/chat/chatApi'
 import { ChatNotice } from '@/features/chat/ChatNotice'
 import { Composer } from '@/features/chat/Composer'
 import { MessageList, type DisplayMessage } from '@/features/chat/MessageList'
@@ -43,6 +43,7 @@ function useThreadStream(threadId: string | undefined) {
       pendingUserText: state.pendingUserText,
       assistantText: state.assistantText,
       citations: state.citations,
+      extra: state.extra,
       status: state.status,
       error: state.error,
       finishedAt: state.finishedAt,
@@ -59,6 +60,7 @@ function toDisplayMessages(saved: ChatMessage[]): DisplayMessage[] {
     role: message.role,
     content: message.content,
     citations: message.citations,
+    extra: message.extra,
   }))
 }
 
@@ -66,13 +68,14 @@ function draftMessages(
   pendingUserText: string | null,
   assistantText: string,
   citations: Citation[],
+  extra: SqlResultExtra | null,
 ): DisplayMessage[] {
   if (pendingUserText === null) {
     return []
   }
-  const drafts: DisplayMessage[] = [{ key: 'draft-user', role: 'user', content: pendingUserText, citations: [] }]
+  const drafts: DisplayMessage[] = [{ key: 'draft-user', role: 'user', content: pendingUserText, citations: [], extra: null }]
   if (assistantText !== '') {
-    drafts.push({ key: 'draft-assistant', role: 'assistant', content: assistantText, citations })
+    drafts.push({ key: 'draft-assistant', role: 'assistant', content: assistantText, citations, extra })
   }
   return drafts
 }
@@ -93,9 +96,9 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
 
   const messages = useMemo(() => {
     const saved = toDisplayMessages(messagesQuery.data ?? [])
-    const drafts = draftMessages(stream.pendingUserText, stream.assistantText, stream.citations)
+    const drafts = draftMessages(stream.pendingUserText, stream.assistantText, stream.citations, stream.extra)
     return isCurrent ? [...saved, ...drafts] : saved
-  }, [messagesQuery.data, isCurrent, stream.pendingUserText, stream.assistantText, stream.citations])
+  }, [messagesQuery.data, isCurrent, stream.pendingUserText, stream.assistantText, stream.citations, stream.extra])
 
   const isStreaming = status === 'streaming'
   const visibleError = isCurrent ? stream.error : null

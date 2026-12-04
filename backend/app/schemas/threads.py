@@ -18,7 +18,7 @@ class CreateThreadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-RetrievalMode = Literal["none", "rag"]
+RetrievalMode = Literal["none", "rag", "sql"]
 MAX_SCOPED_DOCUMENTS = 200
 
 
@@ -32,11 +32,34 @@ class Citation(BaseModel):
     score: float
 
 
+SqlValue = int | float | str | None
+
+
+class SqlTableRef(BaseModel):
+    table_name: str
+    document_id: str
+    label: str
+
+
+class SqlResultExtra(BaseModel):
+    kind: Literal["sql"] = "sql"
+    sql: str
+    explanation: str = ""
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[SqlValue]] = Field(default_factory=list)
+    row_count: int = 0
+    truncated: bool = False
+    tables_used: list[SqlTableRef] = Field(default_factory=list)
+    elapsed_ms: int | None = None
+    error: str | None = None
+
+
 class MessageResponse(BaseModel):
     id: str
     role: Literal["user", "assistant", "system"]
     content: str
     citations: list[Citation] = Field(default_factory=list)
+    extra: SqlResultExtra | None = None
     created_at: datetime
 
 

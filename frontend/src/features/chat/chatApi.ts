@@ -17,15 +17,37 @@ export interface Citation {
   score: number
 }
 
+export type SqlValue = string | number | null
+
+export interface SqlTableRef {
+  table_name: string
+  document_id: string
+  label: string
+}
+
+export interface SqlResultExtra {
+  kind: 'sql'
+  sql: string
+  explanation: string
+  columns: string[]
+  rows: SqlValue[][]
+  row_count: number
+  truncated: boolean
+  tables_used: SqlTableRef[]
+  elapsed_ms: number | null
+  error: string | null
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
   citations: Citation[]
+  extra: SqlResultExtra | null
   created_at: string
 }
 
-export type RetrievalMode = 'none' | 'rag'
+export type RetrievalMode = 'none' | 'rag' | 'sql'
 
 export interface RetrievalOptions {
   retrieval: RetrievalMode
@@ -57,7 +79,7 @@ export interface ErrorPayload {
 
 export type ChatEvent =
   | { seq: number; type: 'token'; payload: { text: string } }
-  | { seq: number; type: 'message_saved'; payload: { message_id: string; citations?: Citation[] } }
+  | { seq: number; type: 'message_saved'; payload: { message_id: string; citations?: Citation[]; extra?: SqlResultExtra | null } }
   | { seq: number; type: 'error'; payload: ErrorPayload }
   | { seq: number; type: 'done'; payload: Record<string, never> }
   | { seq: number; type: 'trace'; payload: Record<string, unknown> }
@@ -99,10 +121,10 @@ export function getSourceChunk(documentId: string, chunkId: number): Promise<Sou
 }
 
 function chatRequestBody(content: string, options: RetrievalOptions): Record<string, unknown> {
-  if (options.retrieval === 'none') {
-    return { content, retrieval: 'none' }
+  if (options.retrieval === 'rag') {
+    return { content, retrieval: 'rag', document_ids: options.documentIds }
   }
-  return { content, retrieval: 'rag', document_ids: options.documentIds }
+  return { content, retrieval: options.retrieval }
 }
 
 export async function* streamChat(

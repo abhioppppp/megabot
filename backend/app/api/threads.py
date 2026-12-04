@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
 from app.agents.rag import RagDependencies
+from app.agents.sql import SqlDependencies
 from app.api.dependencies import (
     ActiveRunsDependency,
     ChatGatewayDependency,
@@ -11,6 +12,7 @@ from app.api.dependencies import (
     SessionDependency,
     SessionFactoryDependency,
     SettingsDependency,
+    SqlPlannerDependency,
 )
 from app.models import Message, Thread
 from app.schemas.threads import (
@@ -21,7 +23,7 @@ from app.schemas.threads import (
     ThreadResponse,
 )
 from app.core.config import Settings
-from app.services.chat import RagTurn, build_prompt, history_messages, launch_chat_run, stream_run_events
+from app.services.chat import RagTurn, SqlTurn, build_prompt, history_messages, launch_chat_run, stream_run_events
 from app.services.documents import missing_document_ids
 from app.services.threads import (
     add_user_message,
@@ -80,6 +82,12 @@ def rag_turn_for(
         document_ids=None if request.document_ids is None else list(dict.fromkeys(request.document_ids)),
         history=history_messages(history[:-1]),
     )
+
+
+def sql_turn_for(request: ChatRequest, user_id: str, history: list[Message], deps: SqlDependencies) -> SqlTurn | None:
+    if request.retrieval != "sql":
+        return None
+    return SqlTurn(deps=deps, question=request.content, user_id=user_id, history=history_messages(history[:-1]))
 
 
 def rag_dependencies(
@@ -147,6 +155,7 @@ async def chat(
     active_runs: ActiveRunsDependency,
     retrieval: RetrievalDependency,
     llm: LLMServicesDependency,
+    planner: SqlPlannerDependency,
 ) -> StreamingResponse:
     thread = await require_thread(session, user.id, thread_id)
     await require_document_scope(session, user.id, request)
@@ -169,6 +178,9 @@ async def chat(
             settings=settings,
             active_runs=active_runs,
             rag=rag_turn_for(request, user.id, history, rag_dependencies(retrieval, gateway, llm, settings)),
+            sql=sql_turn_for(
+                request, user.id, history, SqlDependencies(planner, gateway, session_factory, settings)
+            ),
         )
     except BaseException:
         active_runs.release(thread_id)

@@ -989,6 +989,7 @@ dependencies = [
     { name = "python-pptx" },
     { name = "rapidocr-onnxruntime" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "sqlglot" },
     { name = "sqlite-vec" },
     { name = "structlog" },
     { name = "tenacity" },
@@ -1024,6 +1025,7 @@ requires-dist = [
     { name = "python-pptx", specifier = ">=1.0.2" },
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4" },
     { name = "sqlalchemy", extras = ["asyncio"] },
+    { name = "sqlglot", specifier = ">=30.37.0" },
     { name = "sqlite-vec" },
     { name = "structlog" },
     { name = "tenacity", specifier = ">=9.2.1" },
@@ -2148,6 +2150,15 @@ wheels = [
 [package.optional-dependencies]
 asyncio = [
     { name = "greenlet" },
+]
+
+[[package]]
+name = "sqlglot"
+version = "30.37.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/3c/6257808aaf5d2fa1742b0d60343c5014307c37229e8ec2d718ca3f0e3191/sqlglot-30.37.0.tar.gz", hash = "sha256:dab5ec0a1d48b0cb1bcda132e7a5d2d5e85c0fe5104e405152a3f64d924e6131", size = 6327876, upload-time = "2026-12-02T14:52:56.381Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/73/52/d243f209cf1a1e4a0ff71676c75817ad74c4e25bc1e77f328e2af7cb95ff/sqlglot-30.37.0-py3-none-any.whl", hash = "sha256:0312d24e4776d03771c815f25c7570b848951afce5b5a2d81845f8960d9f1d6c", size = 863884, upload-time = "2026-12-02T14:52:54.393Z" },
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ from app.agents.events import (
     next_trace_seq,
 )
 from app.agents.rag import RagContext, RagDependencies, StreamingGateway, rag_answer
+from app.agents.sql import SqlContext, SqlDependencies, sql_answer
 from app.core.config import Settings
 from app.llm.errors import (
     AllModelsFailed,
@@ -54,6 +55,14 @@ class RagTurn:
 
 
 @dataclass(frozen=True)
+class SqlTurn:
+    deps: SqlDependencies
+    question: str
+    user_id: str
+    history: list[ChatMessage]
+
+
+@dataclass(frozen=True)
 class ChatTurn:
     context: RunContext
     gateway: StreamingGateway
@@ -61,11 +70,19 @@ class ChatTurn:
     prompt: list[ChatMessage]
     rag: RagTurn | None = None
     rag_context: list[RagContext] | None = None
+    sql: SqlTurn | None = None
+    sql_context: list[SqlContext] | None = None
 
     def citations(self) -> list[dict[str, Any]]:
         if not self.rag_context:
             return []
         return [citation.model_dump(mode="json") for citation in self.rag_context[0].citations()]
+
+    def extra(self) -> dict[str, Any] | None:
+        if not self.sql_context:
+            return None
+        extra = self.sql_context[0].extra()
+        return None if extra is None else extra.model_dump(mode="json")
 
 
 def chat_role(role: str) -> MessageRole:
@@ -133,8 +150,17 @@ async def answer_with_documents(turn: ChatTurn, rag: RagTurn, parts: list[str]) 
     await rag_answer(context, rag.query, rag.user_id, rag.document_ids)
 
 
+async def answer_with_data(turn: ChatTurn, sql: SqlTurn, parts: list[str]) -> None:
+    context = SqlContext(run=turn.context, deps=sql.deps, history=sql.history, parts=parts)
+    if turn.sql_context is not None:
+        turn.sql_context.append(context)
+    await sql_answer(context, sql.question, sql.user_id)
+
+
 async def answer(turn: ChatTurn, parts: list[str]) -> None:
-    if turn.rag is not None:
+    if turn.sql is not None:
+        await answer_with_data(turn, turn.sql, parts)
+    elif turn.rag is not None:
         await answer_with_documents(turn, turn.rag, parts)
     else:
         await stream_reply(turn, parts)
@@ -145,13 +171,18 @@ async def save_reply(turn: ChatTurn, parts: list[str]) -> None:
     if not content.strip():
         return
     citations = turn.citations()
+    extra = turn.extra()
     async with turn.session_factory() as session:
         message = Message(
-            thread_id=turn.context.thread_id, role="assistant", content=content, citations=citations or None
+            thread_id=turn.context.thread_id,
+            role="assistant",
+            content=content,
+            citations=citations or None,
+            extra=extra,
         )
         session.add(message)
         await session.commit()
-    await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations})
+    await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations, "extra": extra})
 
 
 async def finish_cancelled_turn(turn: ChatTurn, parts: list[str]) -> None:
@@ -240,6 +271,7 @@ async def launch_chat_run(
     settings: Settings,
     active_runs: ActiveRuns,
     rag: RagTurn | None = None,
+    sql: SqlTurn | None = None,
 ) -> LaunchedRun:
     queue: EventQueue = asyncio.Queue()
     context = RunContext(
@@ -249,7 +281,7 @@ async def launch_chat_run(
         writer=TraceEventWriter(session_factory, settings.trace_flush_interval_seconds),
         queue=queue,
     )
-    turn = ChatTurn(context, gateway, session_factory, prompt, rag, [])
+    turn = ChatTurn(context, gateway, session_factory, prompt, rag, [], sql, [])
     task = asyncio.create_task(execute_run(turn, active_runs))
     active_runs.track(task)
     return LaunchedRun(queue, task)

@@ -4,7 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { RetrievalOptions } from '@/features/chat/chatApi'
-import { DocumentControls } from '@/features/chat/DocumentScope'
+import { ComposerControls } from '@/features/chat/DocumentScope'
 import { useRetrievalOptions } from '@/features/chat/retrievalOptions'
 
 interface ComposerProps {
@@ -68,7 +68,7 @@ export function Composer({ isStreaming, onSend, onStop }: ComposerProps) {
           )}
         </div>
       </div>
-      <DocumentControls disabled={isStreaming} />
+      <ComposerControls disabled={isStreaming} />
     </form>
   )
 }
