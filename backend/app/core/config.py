@@ -89,6 +89,13 @@ class Settings(BaseSettings):
     rag_min_fused_score: float = 1 / 61
     rerank_with_llm: bool = False
     grade_chunks: bool = False
+    sql_max_rows: int = 200
+    sql_timeout_seconds: float = 5.0
+    sql_repair_attempts: int = 1
+    sql_summarize: bool = True
+    sql_summary_rows: int = 20
+    sql_link_max_tables: int = 5
+    sql_link_all_columns: int = 40
 
     @field_validator("data_dir")
     @classmethod

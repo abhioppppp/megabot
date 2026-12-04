@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.agents.sql import PlannerGateway
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
@@ -35,6 +36,10 @@ def get_chat_gateway(request: Request) -> StreamingGateway:
     return request.app.state.llm_services.gateway
 
 
+def get_sql_planner(request: Request) -> PlannerGateway:
+    return request.app.state.llm_services.gateway
+
+
 def get_retrieval_service(request: Request) -> RetrievalService:
     settings: Settings = request.app.state.settings
     return RetrievalService(
@@ -59,6 +64,7 @@ LLMServicesDependency = Annotated[LLMServices, Depends(get_llm_services)]
 ChatGatewayDependency = Annotated[StreamingGateway, Depends(get_chat_gateway)]
 ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
 RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)]
+SqlPlannerDependency = Annotated[PlannerGateway, Depends(get_sql_planner)]
 IngestionSignalDependency = Annotated[IngestionSignal, Depends(get_ingestion_signal)]
 
 

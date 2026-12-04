@@ -1,12 +1,14 @@
-import type { Citation } from '@/features/chat/chatApi'
+import type { Citation, SqlResultExtra } from '@/features/chat/chatApi'
 import { CitationProvider, SourcesList, type OpenSource } from '@/features/chat/Citations'
 import { MarkdownMessage } from '@/features/chat/MarkdownMessage'
+import { SqlResult } from '@/features/chat/SqlResult'
 
 export interface DisplayMessage {
   key: string
   role: 'user' | 'assistant' | 'system'
   content: string
   citations: Citation[]
+  extra: SqlResultExtra | null
 }
 
 function UserBubble({ content }: { content: string }) {
@@ -20,15 +22,17 @@ function UserBubble({ content }: { content: string }) {
 interface AssistantMessageProps {
   content: string
   citations: Citation[]
+  extra: SqlResultExtra | null
   openSource: OpenSource
 }
 
-function AssistantMessage({ content, citations, openSource }: AssistantMessageProps) {
+function AssistantMessage({ content, citations, extra, openSource }: AssistantMessageProps) {
   return (
     <CitationProvider citations={citations} openSource={openSource}>
       <div>
         <MarkdownMessage content={content} />
         <SourcesList citations={citations} openSource={openSource} />
+        {extra !== null && <SqlResult result={extra} />}
       </div>
     </CitationProvider>
   )
@@ -61,6 +65,7 @@ export function MessageList({ messages, isWaitingForFirstToken, openSource }: Me
             key={message.key}
             content={message.content}
             citations={message.citations}
+            extra={message.extra}
             openSource={openSource}
           />
         ),

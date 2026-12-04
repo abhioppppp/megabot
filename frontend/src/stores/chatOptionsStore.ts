@@ -1,20 +1,44 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
+export type ChatMode = 'chat' | 'documents' | 'data'
+
 interface ChatOptionsState {
-  useDocuments: boolean
+  mode: ChatMode
   scopedDocumentIds: string[]
-  setUseDocuments: (useDocuments: boolean) => void
+  setMode: (mode: ChatMode) => void
   toggleScopedDocument: (documentId: string) => void
   clearScope: () => void
+}
+
+interface PersistedOptions {
+  mode: ChatMode
+  scopedDocumentIds: string[]
+}
+
+const CHAT_MODES: readonly ChatMode[] = ['chat', 'documents', 'data']
+
+function isChatMode(value: unknown): value is ChatMode {
+  return typeof value === 'string' && (CHAT_MODES as readonly string[]).includes(value)
+}
+
+export function migrateChatOptions(persisted: unknown): PersistedOptions {
+  const stored = (persisted ?? {}) as Record<string, unknown>
+  const scoped = Array.isArray(stored.scopedDocumentIds)
+    ? stored.scopedDocumentIds.filter((id): id is string => typeof id === 'string')
+    : []
+  if (isChatMode(stored.mode)) {
+    return { mode: stored.mode, scopedDocumentIds: scoped }
+  }
+  return { mode: stored.useDocuments === true ? 'documents' : 'chat', scopedDocumentIds: scoped }
 }
 
 export const useChatOptionsStore = create<ChatOptionsState>()(
   persist(
     (set) => ({
-      useDocuments: false,
+      mode: 'chat',
       scopedDocumentIds: [],
-      setUseDocuments: (useDocuments) => set({ useDocuments }),
+      setMode: (mode) => set({ mode }),
       toggleScopedDocument: (documentId) =>
         set((state) => ({
           scopedDocumentIds: state.scopedDocumentIds.includes(documentId)
@@ -23,6 +47,11 @@ export const useChatOptionsStore = create<ChatOptionsState>()(
         })),
       clearScope: () => set({ scopedDocumentIds: [] }),
     }),
-    { name: 'megabot-chat-options' },
+    {
+      name: 'megabot-chat-options',
+      version: 1,
+      migrate: migrateChatOptions,
+      partialize: (state): PersistedOptions => ({ mode: state.mode, scopedDocumentIds: state.scopedDocumentIds }),
+    },
   ),
 )

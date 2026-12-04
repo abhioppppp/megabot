@@ -99,9 +99,17 @@ Open a document on the Documents page to see why it was routed that way, its SQL
 
 If the daily OpenRouter quota runs out while a document is being embedded, the job waits until the quota resets instead of failing.
 
+## Answer modes
+
+The switch under the message box picks how Megabot answers:
+
+- **Chat** answers from the model alone.
+- **Documents** answers from your uploaded text with citations.
+- **Data** answers questions about your tables with SQL.
+
 ## Answering from documents
 
-Turn on **Use documents** under the message box to answer from your uploaded text. The scope menu next to it searches all of your documents or only the ones you tick. Only ready documents with text in the vector store can be chosen.
+Choose **Documents** to answer from your uploaded text. The scope menu next to the switch searches all of your documents or only the ones you tick. Only ready documents with text in the vector store can be chosen.
 
 Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search, merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, Megabot says so and makes no chat request.
 
@@ -110,6 +118,23 @@ Answers cite sources as superscript numbers. Hover a number to see the matching 
 `RERANK_WITH_LLM` and `GRADE_CHUNKS` each add one router-model request per question and are off by default.
 
 After pulling this change, run `npm run db:upgrade` once: migration 0004 rebuilds the vector table partitioned by user and keeps every existing vector.
+
+## Asking questions about your data
+
+Choose **Data** to query the tables loaded from your CSV, Excel, JSON and hybrid documents. Each question goes through these steps:
+
+1. **Schema linking** picks your most relevant tables by word overlap with the question, with no model call. If you have at most `SQL_LINK_ALL_COLUMNS` columns in total, every table is used.
+2. **One model call** writes a single SQLite `SELECT`, given the tables' columns, types and sample values.
+3. **Validation** with sqlglot accepts one SELECT (WITH and UNION are allowed) that reads only your own `ds_` tables. A missing `LIMIT` is added and a larger one is capped at `SQL_MAX_ROWS`.
+4. **Execution** runs in a worker thread on a read-only connection to `data\datasets.db`. A SQLite authorizer allows only reads of your tables and a list of harmless functions, and the query is stopped after `SQL_TIMEOUT_SECONDS`.
+5. If validation or execution fails, the exact error goes back to the model for up to `SQL_REPAIR_ATTEMPTS` corrections, and after that you get a clear failure message.
+6. **A short streamed answer** states the result and names the tables. Set `SQL_SUMMARIZE=false` to skip it and show only the table.
+
+A question costs 2 requests (plan and answer), 3 at most with a repair, and none if you have no tables. A question your tables cannot answer is declined after the single plan request, with a list of the tables you have. The answer shows the result as a sortable table, the SQL in a collapsible block with a copy button, and the tables used. Results with one text and one number column and at most 30 rows can be switched to a bar chart. The SQL, columns, the first 50 rows and the timing are saved with the message.
+
+Chat can never change your data: the validator, the read-only connection and the authorizer each block writes on their own. To change a table, edit the file and upload it again.
+
+After pulling this change, run `npm run db:upgrade` once to apply migration 0005 (saved query results on messages).
 
 ## OpenRouter models
 
@@ -182,6 +207,13 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `RAG_MIN_FUSED_SCORE` | Lowest fused score that still counts as a relevant hit, default 1/61 |
 | `RERANK_WITH_LLM` | One router-model call reorders the hits before answering, default `false` |
 | `GRADE_CHUNKS` | One router-model call drops irrelevant hits before answering, default `false` |
+| `SQL_MAX_ROWS` | Most rows a query returns; also the LIMIT added or enforced, default 200 |
+| `SQL_TIMEOUT_SECONDS` | A query running longer than this is interrupted, default 5 |
+| `SQL_REPAIR_ATTEMPTS` | Extra model calls to fix a failing query, default 1 |
+| `SQL_SUMMARIZE` | Stream a short written answer after the result, default `true` |
+| `SQL_SUMMARY_ROWS` | Result rows shown to the model for that answer, default 20 |
+| `SQL_LINK_MAX_TABLES` | Most tables put in the SQL prompt when not all fit, default 5 |
+| `SQL_LINK_ALL_COLUMNS` | With at most this many columns in total, every table goes in the prompt, default 40 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
 | `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
 | `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |

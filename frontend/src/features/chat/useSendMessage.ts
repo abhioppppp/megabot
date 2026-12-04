@@ -44,7 +44,7 @@ function applyEvent(event: ChatEvent): boolean {
   if (event.type === 'token') {
     store.appendToken(event.payload.text)
   } else if (event.type === 'message_saved') {
-    store.setCitations(event.payload.citations ?? [])
+    store.setSaved(event.payload.citations ?? [], event.payload.extra ?? null)
   } else if (event.type === 'error') {
     store.fail({
       code: event.payload.code,
