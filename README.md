@@ -99,6 +99,18 @@ Open a document on the Documents page to see why it was routed that way, its SQL
 
 If the daily OpenRouter quota runs out while a document is being embedded, the job waits until the quota resets instead of failing.
 
+## Answering from documents
+
+Turn on **Use documents** under the message box to answer from your uploaded text. The scope menu next to it searches all of your documents or only the ones you tick. Only ready documents with text in the vector store can be chosen.
+
+Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search, merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, Megabot says so and makes no chat request.
+
+Answers cite sources as superscript numbers. Hover a number to see the matching snippet; click it, or an entry in the **Sources** list under the answer, to read the whole passage with its file name and page. Citations are saved with the message.
+
+`RERANK_WITH_LLM` and `GRADE_CHUNKS` each add one router-model request per question and are off by default.
+
+After pulling this change, run `npm run db:upgrade` once: migration 0004 rebuilds the vector table partitioned by user and keeps every existing vector.
+
 ## OpenRouter models
 
 List the free chat and embedding models (public, no key and no quota needed):
@@ -163,6 +175,13 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `DESCRIBE_COLUMNS` | One router-model call per SQL table to describe its columns, default `false` |
 | `PARENT_CHUNK_CHARS`, `CHILD_CHUNK_CHARS`, `CHILD_CHUNK_OVERLAP` | Chunk sizes in characters, default 1500, 400 and 50 |
 | `DATASET_SAMPLE_ROWS` | Sample rows stored per SQL table for the document drawer, default 5 |
+| `RAG_SEARCH_K` | Candidates taken from each of the vector and keyword searches, default 20 |
+| `RAG_TOP_N` | Fused hits turned into sources, default 8 |
+| `RAG_CONTEXT_TOKENS` | Approximate token budget for the sources (characters ÷ 4), default 3000 |
+| `RAG_MAX_VECTOR_DISTANCE` | Vector hits farther than this cosine distance are ignored, default 0.6 |
+| `RAG_MIN_FUSED_SCORE` | Lowest fused score that still counts as a relevant hit, default 1/61 |
+| `RERANK_WITH_LLM` | One router-model call reorders the hits before answering, default `false` |
+| `GRADE_CHUNKS` | One router-model call drops irrelevant hits before answering, default `false` |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
 | `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
 | `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |

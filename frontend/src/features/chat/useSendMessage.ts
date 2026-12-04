@@ -2,7 +2,13 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router'
 
-import { createThread, streamChat, type ChatEvent, type Thread } from '@/features/chat/chatApi'
+import {
+  createThread,
+  streamChat,
+  type ChatEvent,
+  type RetrievalOptions,
+  type Thread,
+} from '@/features/chat/chatApi'
 import { threadKeys } from '@/features/chat/queries'
 import { ApiError } from '@/lib/api'
 import { useChatStreamStore, type ChatStreamError } from '@/stores/chatStreamStore'
@@ -37,6 +43,8 @@ function applyEvent(event: ChatEvent): boolean {
   const store = useChatStreamStore.getState()
   if (event.type === 'token') {
     store.appendToken(event.payload.text)
+  } else if (event.type === 'message_saved') {
+    store.setCitations(event.payload.citations ?? [])
   } else if (event.type === 'error') {
     store.fail({
       code: event.payload.code,
@@ -47,9 +55,14 @@ function applyEvent(event: ChatEvent): boolean {
   return event.type === 'done'
 }
 
-async function consumeStream(threadId: string, content: string, signal: AbortSignal): Promise<void> {
+async function consumeStream(
+  threadId: string,
+  content: string,
+  options: RetrievalOptions,
+  signal: AbortSignal,
+): Promise<void> {
   let sawDone = false
-  for await (const event of streamChat(threadId, content, signal)) {
+  for await (const event of streamChat(threadId, content, options, signal)) {
     sawDone = applyEvent(event) || sawDone
   }
   if (!sawDone) {
@@ -75,7 +88,7 @@ export function useSendMessage(threadId: string | undefined) {
   const navigate = useNavigate()
 
   return useCallback(
-    async (content: string) => {
+    async (content: string, options: RetrievalOptions) => {
       const store = useChatStreamStore.getState()
       if (store.status === 'streaming') {
         return
@@ -90,7 +103,7 @@ export function useSendMessage(threadId: string | undefined) {
           store.attachThread(thread.id)
           navigate(`/c/${thread.id}`)
         }
-        await consumeStream(targetId, content, controller.signal)
+        await consumeStream(targetId, content, options, controller.signal)
       } catch (error) {
         if (!isAbortError(error)) {
           store.fail(toStreamError(error))

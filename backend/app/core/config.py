@@ -82,6 +82,13 @@ class Settings(BaseSettings):
     child_chunk_chars: int = 400
     child_chunk_overlap: int = 50
     dataset_sample_rows: int = 5
+    rag_search_k: int = 20
+    rag_top_n: int = 8
+    rag_context_tokens: int = 3000
+    rag_max_vector_distance: float = 0.6
+    rag_min_fused_score: float = 1 / 61
+    rerank_with_llm: bool = False
+    grade_chunks: bool = False
 
     @field_validator("data_dir")
     @classmethod

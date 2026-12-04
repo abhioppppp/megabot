@@ -1,8 +1,8 @@
 import asyncio
-from collections.abc import AsyncIterable, AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Any
 
 import structlog
 from pydantic import BaseModel
@@ -15,6 +15,7 @@ from app.agents.events import (
     encode_sse,
     next_trace_seq,
 )
+from app.agents.rag import RagContext, RagDependencies, StreamingGateway, rag_answer
 from app.core.config import Settings
 from app.llm.errors import (
     AllModelsFailed,
@@ -37,14 +38,19 @@ SYSTEM_PROMPT = (
 )
 
 
-class StreamingGateway(Protocol):
-    def chat_stream(self, messages: Sequence[ChatMessage], tier: Tier) -> AsyncIterable[str]: ...
-
-
 class ChatFailure(BaseModel):
     code: str
     message: str
     reset_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RagTurn:
+    deps: RagDependencies
+    query: str
+    user_id: str
+    document_ids: list[str] | None
+    history: list[ChatMessage]
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,13 @@ class ChatTurn:
     gateway: StreamingGateway
     session_factory: async_sessionmaker[AsyncSession]
     prompt: list[ChatMessage]
+    rag: RagTurn | None = None
+    rag_context: list[RagContext] | None = None
+
+    def citations(self) -> list[dict[str, Any]]:
+        if not self.rag_context:
+            return []
+        return [citation.model_dump(mode="json") for citation in self.rag_context[0].citations()]
 
 
 def chat_role(role: str) -> MessageRole:
@@ -63,10 +76,12 @@ def chat_role(role: str) -> MessageRole:
     return "system"
 
 
+def history_messages(history: Sequence[Message]) -> list[ChatMessage]:
+    return [{"role": chat_role(message.role), "content": message.content} for message in history]
+
+
 def build_prompt(history: Sequence[Message]) -> list[ChatMessage]:
-    prompt: list[ChatMessage] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    prompt.extend({"role": chat_role(message.role), "content": message.content} for message in history)
-    return prompt
+    return [{"role": "system", "content": SYSTEM_PROMPT}, *history_messages(history)]
 
 
 def describe_failure(error: BaseException) -> ChatFailure:
@@ -111,15 +126,32 @@ async def stream_reply(turn: ChatTurn, parts: list[str]) -> None:
         await close_iterator(deltas)
 
 
+async def answer_with_documents(turn: ChatTurn, rag: RagTurn, parts: list[str]) -> None:
+    context = RagContext(run=turn.context, deps=rag.deps, history=rag.history, parts=parts)
+    if turn.rag_context is not None:
+        turn.rag_context.append(context)
+    await rag_answer(context, rag.query, rag.user_id, rag.document_ids)
+
+
+async def answer(turn: ChatTurn, parts: list[str]) -> None:
+    if turn.rag is not None:
+        await answer_with_documents(turn, turn.rag, parts)
+    else:
+        await stream_reply(turn, parts)
+
+
 async def save_reply(turn: ChatTurn, parts: list[str]) -> None:
     content = "".join(parts)
     if not content.strip():
         return
+    citations = turn.citations()
     async with turn.session_factory() as session:
-        message = Message(thread_id=turn.context.thread_id, role="assistant", content=content)
+        message = Message(
+            thread_id=turn.context.thread_id, role="assistant", content=content, citations=citations or None
+        )
         session.add(message)
         await session.commit()
-    await turn.context.emit("message_saved", {"message_id": message.id})
+    await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations})
 
 
 async def finish_cancelled_turn(turn: ChatTurn, parts: list[str]) -> None:
@@ -143,7 +175,7 @@ async def report_failure(turn: ChatTurn, parts: list[str], error: Exception) -> 
 async def run_chat_turn(turn: ChatTurn) -> None:
     parts: list[str] = []
     try:
-        await stream_reply(turn, parts)
+        await answer(turn, parts)
     except asyncio.CancelledError:
         await finish_cancelled_turn(turn, parts)
         raise
@@ -207,6 +239,7 @@ async def launch_chat_run(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     active_runs: ActiveRuns,
+    rag: RagTurn | None = None,
 ) -> LaunchedRun:
     queue: EventQueue = asyncio.Queue()
     context = RunContext(
@@ -216,7 +249,7 @@ async def launch_chat_run(
         writer=TraceEventWriter(session_factory, settings.trace_flush_interval_seconds),
         queue=queue,
     )
-    turn = ChatTurn(context, gateway, session_factory, prompt)
+    turn = ChatTurn(context, gateway, session_factory, prompt, rag, [])
     task = asyncio.create_task(execute_run(turn, active_runs))
     active_runs.track(task)
     return LaunchedRun(queue, task)

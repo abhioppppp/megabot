@@ -104,6 +104,7 @@ def test_upgrade_creates_all_tables_and_triggers(settings: Settings) -> None:
         ).fetchone()[0]
         assert "float[1024]" in vector_definition
         assert "distance_metric=cosine" in vector_definition
+        assert "user_id TEXT PARTITION KEY" in vector_definition
 
 
 def test_downgrade_removes_everything(settings: Settings) -> None:
@@ -156,7 +157,8 @@ def test_deleting_a_document_removes_its_chunks_text_index_and_vectors(settings:
         chunk_id = insert_chunk(connection, "vectors follow chunks")
         embedding = struct.pack(f"{settings.embedding_dim}f", *([0.5] * settings.embedding_dim))
         connection.execute(
-            "INSERT INTO chunk_vectors (chunk_id, embedding) VALUES (?, ?)", (chunk_id, embedding)
+            "INSERT INTO chunk_vectors (chunk_id, user_id, document_id, embedding) VALUES (?, 'u1', 'd1', ?)",
+            (chunk_id, embedding),
         )
 
         connection.execute("DELETE FROM documents WHERE id = 'd1'")
@@ -176,3 +178,19 @@ def test_enum_columns_reject_unknown_values(settings: Settings) -> None:
         except sqlite3.IntegrityError:
             return
         raise AssertionError("CHECK constraint did not reject an unknown status")
+
+
+def test_partition_migration_keeps_existing_vectors(settings: Settings) -> None:
+    upgrade_database(settings, "0003")
+    embedding = struct.pack(f"{settings.embedding_dim}f", *([0.25] * settings.embedding_dim))
+    with open_app_database(settings) as connection:
+        insert_user_and_document(connection)
+        chunk_id = insert_chunk(connection, "kept across the migration")
+        connection.execute("INSERT INTO chunk_vectors (chunk_id, embedding) VALUES (?, ?)", (chunk_id, embedding))
+        connection.commit()
+
+    upgrade_database(settings)
+
+    with open_app_database(settings) as connection:
+        rows = connection.execute("SELECT chunk_id, user_id, document_id, embedding FROM chunk_vectors").fetchall()
+    assert rows == [(chunk_id, "u1", "d1", embedding)]

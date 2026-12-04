@@ -1,9 +1,12 @@
+import type { Citation } from '@/features/chat/chatApi'
+import { CitationProvider, SourcesList, type OpenSource } from '@/features/chat/Citations'
 import { MarkdownMessage } from '@/features/chat/MarkdownMessage'
 
 export interface DisplayMessage {
   key: string
   role: 'user' | 'assistant' | 'system'
   content: string
+  citations: Citation[]
 }
 
 function UserBubble({ content }: { content: string }) {
@@ -14,8 +17,21 @@ function UserBubble({ content }: { content: string }) {
   )
 }
 
-function AssistantMessage({ content }: { content: string }) {
-  return <MarkdownMessage content={content} />
+interface AssistantMessageProps {
+  content: string
+  citations: Citation[]
+  openSource: OpenSource
+}
+
+function AssistantMessage({ content, citations, openSource }: AssistantMessageProps) {
+  return (
+    <CitationProvider citations={citations} openSource={openSource}>
+      <div>
+        <MarkdownMessage content={content} />
+        <SourcesList citations={citations} openSource={openSource} />
+      </div>
+    </CitationProvider>
+  )
 }
 
 function TypingIndicator() {
@@ -31,16 +47,22 @@ function TypingIndicator() {
 interface MessageListProps {
   messages: DisplayMessage[]
   isWaitingForFirstToken: boolean
+  openSource: OpenSource
 }
 
-export function MessageList({ messages, isWaitingForFirstToken }: MessageListProps) {
+export function MessageList({ messages, isWaitingForFirstToken, openSource }: MessageListProps) {
   return (
     <div className="grid gap-6">
       {messages.map((message) =>
         message.role === 'user' ? (
           <UserBubble key={message.key} content={message.content} />
         ) : (
-          <AssistantMessage key={message.key} content={message.content} />
+          <AssistantMessage
+            key={message.key}
+            content={message.content}
+            citations={message.citations}
+            openSource={openSource}
+          />
         ),
       )}
       {isWaitingForFirstToken && <TypingIndicator />}

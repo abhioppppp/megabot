@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.scoping import scoped_select
 from app.models import Message, Thread
 from app.models.base import insertion_order
-from app.schemas.threads import MessageResponse, ThreadResponse
+from app.schemas.threads import Citation, MessageResponse, ThreadResponse
 
 THREAD_TITLE_LENGTH = 50
 
@@ -24,6 +24,7 @@ def to_message_response(message: Message) -> MessageResponse:
         id=message.id,
         role=message.role,
         content=message.content,
+        citations=[Citation.model_validate(item) for item in message.citations or []],
         created_at=message.created_at,
     )
 

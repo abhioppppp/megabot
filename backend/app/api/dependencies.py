@@ -9,9 +9,10 @@ from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
 from app.llm.services import LLMServices
 from app.models import User
-from app.services.auth import find_user_by_id
 from app.ingestion.worker import IngestionSignal
+from app.services.auth import find_user_by_id
 from app.services.chat import ActiveRuns, StreamingGateway
+from app.services.retrieval import RetrievalService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -34,6 +35,15 @@ def get_chat_gateway(request: Request) -> StreamingGateway:
     return request.app.state.llm_services.gateway
 
 
+def get_retrieval_service(request: Request) -> RetrievalService:
+    settings: Settings = request.app.state.settings
+    return RetrievalService(
+        request.app.state.session_factory,
+        request.app.state.llm_services.embeddings,
+        settings.rag_max_vector_distance,
+    )
+
+
 def get_active_runs(request: Request) -> ActiveRuns:
     return request.app.state.active_runs
 
@@ -48,6 +58,7 @@ SettingsDependency = Annotated[Settings, Depends(get_app_settings)]
 LLMServicesDependency = Annotated[LLMServices, Depends(get_llm_services)]
 ChatGatewayDependency = Annotated[StreamingGateway, Depends(get_chat_gateway)]
 ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
+RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)]
 IngestionSignalDependency = Annotated[IngestionSignal, Depends(get_ingestion_signal)]
 
 

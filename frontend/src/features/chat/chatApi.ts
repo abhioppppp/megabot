@@ -7,11 +7,38 @@ export interface Thread {
   created_at: string
 }
 
+export interface Citation {
+  n: number
+  document_id: string
+  filename: string
+  page: number | null
+  snippet: string
+  chunk_id: number
+  score: number
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
+  citations: Citation[]
   created_at: string
+}
+
+export type RetrievalMode = 'none' | 'rag'
+
+export interface RetrievalOptions {
+  retrieval: RetrievalMode
+  documentIds: string[] | null
+}
+
+export interface SourceChunk {
+  chunk_id: number
+  document_id: string
+  filename: string
+  page: number | null
+  heading_path: string[]
+  content: string
 }
 
 interface ThreadListResponse {
@@ -30,7 +57,7 @@ export interface ErrorPayload {
 
 export type ChatEvent =
   | { seq: number; type: 'token'; payload: { text: string } }
-  | { seq: number; type: 'message_saved'; payload: { message_id: string } }
+  | { seq: number; type: 'message_saved'; payload: { message_id: string; citations?: Citation[] } }
   | { seq: number; type: 'error'; payload: ErrorPayload }
   | { seq: number; type: 'done'; payload: Record<string, never> }
   | { seq: number; type: 'trace'; payload: Record<string, unknown> }
@@ -67,12 +94,25 @@ export async function listMessages(threadId: string): Promise<ChatMessage[]> {
   return (await getJson<MessageListResponse>(`/threads/${threadId}/messages`)).messages
 }
 
+export function getSourceChunk(documentId: string, chunkId: number): Promise<SourceChunk> {
+  return getJson<SourceChunk>(`/documents/${documentId}/chunks/${chunkId}`)
+}
+
+function chatRequestBody(content: string, options: RetrievalOptions): Record<string, unknown> {
+  if (options.retrieval === 'none') {
+    return { content, retrieval: 'none' }
+  }
+  return { content, retrieval: 'rag', document_ids: options.documentIds }
+}
+
 export async function* streamChat(
   threadId: string,
   content: string,
+  options: RetrievalOptions,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
-  for await (const message of postEventStream(`/threads/${threadId}/chat`, { content }, signal)) {
+  const body = chatRequestBody(content, options)
+  for await (const message of postEventStream(`/threads/${threadId}/chat`, body, signal)) {
     const parsed: unknown = JSON.parse(message.data)
     if (isChatEvent(parsed)) {
       yield parsed

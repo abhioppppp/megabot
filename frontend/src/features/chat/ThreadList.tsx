@@ -42,7 +42,7 @@ function ThreadItem({ thread, canDelete, onDelete }: ThreadItemProps) {
         }
       >
         <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate">{thread.title}</span>
+        <span className="min-w-0 truncate">{thread.title}</span>
       </NavLink>
       {canDelete && (
         <Button
@@ -150,7 +150,7 @@ export function ThreadList() {
         <Plus />
         New chat
       </Button>
-      <nav className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1" aria-label="Chats">
+      <nav className="-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1" aria-label="Chats">
         <ThreadListBody onDelete={openDeleteDialog} />
       </nav>
       <DeleteThreadDialog

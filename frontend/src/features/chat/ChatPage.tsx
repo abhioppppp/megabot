@@ -1,13 +1,14 @@
 import { MessageSquare } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 
-import type { ChatMessage } from '@/features/chat/chatApi'
+import type { Citation, ChatMessage, RetrievalOptions } from '@/features/chat/chatApi'
 import { ChatNotice } from '@/features/chat/ChatNotice'
 import { Composer } from '@/features/chat/Composer'
 import { MessageList, type DisplayMessage } from '@/features/chat/MessageList'
 import { useMessages } from '@/features/chat/queries'
+import { SourceDrawer } from '@/features/chat/SourceDrawer'
 import { useSendMessage } from '@/features/chat/useSendMessage'
 import { useStickToBottom } from '@/hooks/useStickToBottom'
 import { useChatStreamStore } from '@/stores/chatStreamStore'
@@ -41,6 +42,7 @@ function useThreadStream(threadId: string | undefined) {
       threadId: state.threadId,
       pendingUserText: state.pendingUserText,
       assistantText: state.assistantText,
+      citations: state.citations,
       status: state.status,
       error: state.error,
       finishedAt: state.finishedAt,
@@ -52,16 +54,25 @@ function useThreadStream(threadId: string | undefined) {
 }
 
 function toDisplayMessages(saved: ChatMessage[]): DisplayMessage[] {
-  return saved.map((message) => ({ key: message.id, role: message.role, content: message.content }))
+  return saved.map((message) => ({
+    key: message.id,
+    role: message.role,
+    content: message.content,
+    citations: message.citations,
+  }))
 }
 
-function draftMessages(pendingUserText: string | null, assistantText: string): DisplayMessage[] {
+function draftMessages(
+  pendingUserText: string | null,
+  assistantText: string,
+  citations: Citation[],
+): DisplayMessage[] {
   if (pendingUserText === null) {
     return []
   }
-  const drafts: DisplayMessage[] = [{ key: 'draft-user', role: 'user', content: pendingUserText }]
+  const drafts: DisplayMessage[] = [{ key: 'draft-user', role: 'user', content: pendingUserText, citations: [] }]
   if (assistantText !== '') {
-    drafts.push({ key: 'draft-assistant', role: 'assistant', content: assistantText })
+    drafts.push({ key: 'draft-assistant', role: 'assistant', content: assistantText, citations })
   }
   return drafts
 }
@@ -71,6 +82,7 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
   const stream = useThreadStream(threadId)
   const sendMessage = useSendMessage(threadId)
   const { clearDraft, isCurrent, status, finishedAt, pendingUserText } = stream
+  const [openCitation, setOpenCitation] = useState<Citation | null>(null)
 
   useEffect(() => {
     const refreshedAfterFinish = messagesQuery.dataUpdatedAt >= finishedAt
@@ -81,8 +93,9 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
 
   const messages = useMemo(() => {
     const saved = toDisplayMessages(messagesQuery.data ?? [])
-    return isCurrent ? [...saved, ...draftMessages(stream.pendingUserText, stream.assistantText)] : saved
-  }, [messagesQuery.data, isCurrent, stream.pendingUserText, stream.assistantText])
+    const drafts = draftMessages(stream.pendingUserText, stream.assistantText, stream.citations)
+    return isCurrent ? [...saved, ...drafts] : saved
+  }, [messagesQuery.data, isCurrent, stream.pendingUserText, stream.assistantText, stream.citations])
 
   const isStreaming = status === 'streaming'
   const visibleError = isCurrent ? stream.error : null
@@ -90,9 +103,9 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
     `${messages.length}:${stream.assistantText.length}:${visibleError?.code ?? ''}`,
   )
 
-  function handleSend(content: string) {
+  function handleSend(content: string, options: RetrievalOptions) {
     stickToBottom()
-    void sendMessage(content)
+    void sendMessage(content, options)
   }
 
   if (messagesQuery.isError) {
@@ -109,6 +122,7 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
             <MessageList
               messages={messages}
               isWaitingForFirstToken={isCurrent && isStreaming && stream.assistantText === ''}
+              openSource={setOpenCitation}
             />
           )}
           {visibleError !== null && <ChatNotice error={visibleError} />}
@@ -117,6 +131,7 @@ function ChatView({ threadId }: { threadId: string | undefined }) {
       <div className="border-t border-border bg-background px-6 py-4">
         <Composer isStreaming={isStreaming} onSend={handleSend} onStop={stream.stop} />
       </div>
+      <SourceDrawer citation={openCitation} onClose={() => setOpenCitation(null)} />
     </div>
   )
 }

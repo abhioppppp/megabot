@@ -13,6 +13,7 @@ from app.schemas.documents import (
     DocumentListResponse,
     DocumentResponse,
     ReindexDocumentRequest,
+    SourceChunkResponse,
     UploadDocumentsRequest,
     UploadDocumentsResponse,
 )
@@ -22,6 +23,7 @@ from app.services.documents import (
     list_documents,
     read_document,
     read_document_details,
+    read_source_chunk,
     reindex_document,
     upload_documents,
 )
@@ -75,6 +77,16 @@ async def read_details(document_id: str, user: CurrentUser, session: SessionDepe
     if details is None:
         raise document_not_found()
     return details
+
+
+@router.get("/{document_id}/chunks/{chunk_id}", response_model=SourceChunkResponse)
+async def read_chunk(
+    document_id: str, chunk_id: int, user: CurrentUser, session: SessionDependency
+) -> SourceChunkResponse:
+    chunk = await read_source_chunk(session, user.id, document_id, chunk_id)
+    if chunk is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This source is no longer available")
+    return chunk
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
