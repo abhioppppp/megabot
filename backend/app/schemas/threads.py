@@ -18,10 +18,25 @@ class CreateThreadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+RetrievalMode = Literal["none", "rag"]
+MAX_SCOPED_DOCUMENTS = 200
+
+
+class Citation(BaseModel):
+    n: int
+    document_id: str
+    filename: str
+    page: int | None = None
+    snippet: str
+    chunk_id: int
+    score: float
+
+
 class MessageResponse(BaseModel):
     id: str
     role: Literal["user", "assistant", "system"]
     content: str
+    citations: list[Citation] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -31,6 +46,8 @@ class MessageListResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     content: str = Field(min_length=1)
+    retrieval: RetrievalMode = "none"
+    document_ids: list[str] | None = Field(default=None, max_length=MAX_SCOPED_DOCUMENTS)
 
     @field_validator("content")
     @classmethod

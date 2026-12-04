@@ -1,15 +1,18 @@
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 
+from app.agents.rag import RagDependencies
 from app.api.dependencies import (
     ActiveRunsDependency,
     ChatGatewayDependency,
     CurrentUser,
+    LLMServicesDependency,
+    RetrievalDependency,
     SessionDependency,
     SessionFactoryDependency,
     SettingsDependency,
 )
-from app.models import Thread
+from app.models import Message, Thread
 from app.schemas.threads import (
     ChatRequest,
     CreateThreadRequest,
@@ -17,7 +20,9 @@ from app.schemas.threads import (
     ThreadListResponse,
     ThreadResponse,
 )
-from app.services.chat import build_prompt, launch_chat_run, stream_run_events
+from app.core.config import Settings
+from app.services.chat import RagTurn, build_prompt, history_messages, launch_chat_run, stream_run_events
+from app.services.documents import missing_document_ids
 from app.services.threads import (
     add_user_message,
     create_thread,
@@ -43,6 +48,44 @@ def thread_busy() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT, detail="This chat is already answering a message"
     )
+
+
+def invalid_document_scope(missing: list[str]) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=f"Unknown documents in the scope: {', '.join(missing)}",
+    )
+
+
+async def require_document_scope(session: SessionDependency, user_id: str, request: ChatRequest) -> None:
+    if request.retrieval != "rag" or request.document_ids is None:
+        return
+    missing = await missing_document_ids(session, user_id, request.document_ids)
+    if missing:
+        raise invalid_document_scope(missing)
+
+
+def rag_turn_for(
+    request: ChatRequest,
+    user_id: str,
+    history: list[Message],
+    deps: RagDependencies,
+) -> RagTurn | None:
+    if request.retrieval != "rag":
+        return None
+    return RagTurn(
+        deps=deps,
+        query=request.content,
+        user_id=user_id,
+        document_ids=None if request.document_ids is None else list(dict.fromkeys(request.document_ids)),
+        history=history_messages(history[:-1]),
+    )
+
+
+def rag_dependencies(
+    retrieval: RetrievalDependency, gateway: ChatGatewayDependency, llm: LLMServicesDependency, settings: Settings
+) -> RagDependencies:
+    return RagDependencies(retrieval=retrieval, gateway=gateway, settings=settings, structured=llm.gateway)
 
 
 async def require_thread(session: SessionDependency, user_id: str, thread_id: str) -> Thread:
@@ -102,8 +145,11 @@ async def chat(
     settings: SettingsDependency,
     gateway: ChatGatewayDependency,
     active_runs: ActiveRunsDependency,
+    retrieval: RetrievalDependency,
+    llm: LLMServicesDependency,
 ) -> StreamingResponse:
     thread = await require_thread(session, user.id, thread_id)
+    await require_document_scope(session, user.id, request)
     if len(request.content) > settings.chat_max_input_chars:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -122,6 +168,7 @@ async def chat(
             session_factory=session_factory,
             settings=settings,
             active_runs=active_runs,
+            rag=rag_turn_for(request, user.id, history, rag_dependencies(retrieval, gateway, llm, settings)),
         )
     except BaseException:
         active_runs.release(thread_id)

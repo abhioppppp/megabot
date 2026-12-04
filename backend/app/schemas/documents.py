@@ -82,6 +82,15 @@ class DatasetTableResponse(BaseModel):
     sample_rows: list[list[Any]] = Field(default_factory=list)
 
 
+class SourceChunkResponse(BaseModel):
+    chunk_id: int
+    document_id: str
+    filename: str
+    page: int | None
+    heading_path: list[str]
+    content: str
+
+
 class DocumentDetailsResponse(BaseModel):
     document: DocumentResponse
     router_reason: str | None

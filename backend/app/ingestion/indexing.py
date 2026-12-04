@@ -47,7 +47,10 @@ from app.llm.errors import (
 from app.llm.types import ChatMessage, EmbeddingResult, StructuredResult
 from app.models import Chunk, Dataset
 
-INSERT_VECTOR_SQL = text("INSERT INTO chunk_vectors (chunk_id, embedding) VALUES (:chunk_id, :embedding)")
+INSERT_VECTOR_SQL = text(
+    "INSERT INTO chunk_vectors (chunk_id, user_id, document_id, embedding) "
+    "VALUES (:chunk_id, :user_id, :document_id, :embedding)"
+)
 MAX_COLUMN_DESCRIPTION_CHARACTERS = 200
 DESCRIBE_SAMPLE_ROWS = 3
 
@@ -352,7 +355,13 @@ async def insert_chunks(
         await session.flush()
         ordinal += len(children) + 1
         vector_rows.extend(
-            {"chunk_id": child.id, "embedding": sqlite_vec.serialize_float32(next(remaining))} for child in children
+            {
+                "chunk_id": child.id,
+                "user_id": context.user_id,
+                "document_id": context.document_id,
+                "embedding": sqlite_vec.serialize_float32(next(remaining)),
+            }
+            for child in children
         )
     if vector_rows:
         await session.execute(INSERT_VECTOR_SQL, vector_rows)

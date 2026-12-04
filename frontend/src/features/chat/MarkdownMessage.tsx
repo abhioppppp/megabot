@@ -5,6 +5,8 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 
 import { Button } from '@/components/ui/button'
+import { citationNumberFromHref, remarkCitationMarkers } from '@/features/chat/citationMarkers'
+import { CitationChip } from '@/features/chat/Citations'
 
 const COPIED_RESET_MS = 1500
 
@@ -45,6 +47,10 @@ function CodeBlock({ children, node: _node, ...props }: ComponentProps<'pre'> & 
 }
 
 function ExternalLink({ node: _node, ...props }: ComponentProps<'a'> & { node?: unknown }) {
+  const citationNumber = citationNumberFromHref(props.href)
+  if (citationNumber !== null) {
+    return <CitationChip n={citationNumber} />
+  }
   return <a {...props} target="_blank" rel="noreferrer noopener" />
 }
 
@@ -53,7 +59,7 @@ const MARKDOWN_COMPONENTS: Components = {
   a: ExternalLink,
 }
 
-const REMARK_PLUGINS = [remarkGfm]
+const REMARK_PLUGINS = [remarkGfm, remarkCitationMarkers]
 const REHYPE_PLUGINS = [rehypeHighlight]
 
 export const MarkdownMessage = memo(function MarkdownMessage({ content }: { content: string }) {

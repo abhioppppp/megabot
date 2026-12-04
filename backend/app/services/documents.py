@@ -24,6 +24,7 @@ from app.schemas.documents import (
     DocumentResponse,
     IngestionLogEntry,
     RouteOverrideChoice,
+    SourceChunkResponse,
     UploadResult,
 )
 
@@ -285,6 +286,44 @@ async def reindex_document(
     document.error = None
     await session.commit()
     return True
+
+
+def heading_path_from(metadata: dict[str, Any] | None) -> list[str]:
+    path = (metadata or {}).get("heading_path")
+    return [str(item) for item in path] if isinstance(path, list) else []
+
+
+async def read_source_chunk(
+    session: AsyncSession, user_id: str, document_id: str, chunk_id: int
+) -> SourceChunkResponse | None:
+    row = (
+        await session.execute(
+            select(Chunk, Document.filename)
+            .join(Document, Document.id == Chunk.document_id)
+            .where(Chunk.id == chunk_id, Chunk.document_id == document_id, Chunk.user_id == user_id)
+        )
+    ).first()
+    if row is None:
+        return None
+    chunk, filename = row
+    return SourceChunkResponse(
+        chunk_id=chunk.id,
+        document_id=chunk.document_id,
+        filename=filename,
+        page=chunk.page,
+        heading_path=heading_path_from(chunk.chunk_metadata),
+        content=chunk.content,
+    )
+
+
+async def missing_document_ids(session: AsyncSession, user_id: str, document_ids: list[str]) -> list[str]:
+    wanted = list(dict.fromkeys(document_ids))
+    if not wanted:
+        return []
+    found = set(
+        await session.scalars(select(Document.id).where(Document.user_id == user_id, Document.id.in_(wanted)))
+    )
+    return [document_id for document_id in wanted if document_id not in found]
 
 
 async def latest_job_log(session: AsyncSession, document_id: str) -> list[dict[str, Any]]:
