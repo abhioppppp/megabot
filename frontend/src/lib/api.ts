@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-interface RequestOptions {
+export interface RequestOptions {
   skipAuthRedirect?: boolean
 }
 
@@ -37,7 +37,7 @@ function describeErrorDetail(detail: unknown, fallback: string): string {
   return fallback
 }
 
-async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+export async function readErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const body: unknown = await response.json()
     if (body !== null && typeof body === 'object' && 'detail' in body) {
@@ -49,7 +49,7 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   return fallback
 }
 
-function buildHeaders(hasBody: boolean): Headers {
+export function buildHeaders(hasBody: boolean): Headers {
   const headers = new Headers()
   if (hasBody) {
     headers.set('Content-Type', 'application/json')
@@ -61,24 +61,42 @@ function buildHeaders(hasBody: boolean): Headers {
   return headers
 }
 
+type HttpMethod = 'GET' | 'POST' | 'DELETE'
+
+const NO_CONTENT_STATUS = 204
+
+export function handleUnauthorized(response: Response, options: RequestOptions = {}): void {
+  if (response.status === 401 && !options.skipAuthRedirect) {
+    useAuthStore.getState().logout()
+  }
+}
+
+function encodeBody(body: unknown): BodyInit | undefined {
+  if (body === undefined) {
+    return undefined
+  }
+  return body instanceof FormData ? body : JSON.stringify(body)
+}
+
 async function requestJson<ResponseBody>(
-  method: 'GET' | 'POST',
+  method: HttpMethod,
   path: string,
   body: unknown,
   options: RequestOptions,
 ): Promise<ResponseBody> {
-  const hasBody = body !== undefined
+  const isJsonBody = body !== undefined && !(body instanceof FormData)
   const response = await fetch(`${apiUrl}${path}`, {
     method,
-    headers: buildHeaders(hasBody),
-    body: hasBody ? JSON.stringify(body) : undefined,
+    headers: buildHeaders(isJsonBody),
+    body: encodeBody(body),
   })
-  if (response.status === 401 && !options.skipAuthRedirect) {
-    useAuthStore.getState().logout()
-  }
+  handleUnauthorized(response, options)
   if (!response.ok) {
     const fallback = `${method} ${path} failed with ${response.status}`
     throw new ApiError(response.status, await readErrorMessage(response, fallback))
+  }
+  if (response.status === NO_CONTENT_STATUS) {
+    return undefined as ResponseBody
   }
   return (await response.json()) as ResponseBody
 }
@@ -96,4 +114,16 @@ export function postJson<ResponseBody>(
   options: RequestOptions = {},
 ): Promise<ResponseBody> {
   return requestJson<ResponseBody>('POST', path, body, options)
+}
+
+export function deleteJson(path: string, options: RequestOptions = {}): Promise<void> {
+  return requestJson<void>('DELETE', path, undefined, options)
+}
+
+export function postForm<ResponseBody>(
+  path: string,
+  form: FormData,
+  options: RequestOptions = {},
+): Promise<ResponseBody> {
+  return requestJson<ResponseBody>('POST', path, form, options)
 }

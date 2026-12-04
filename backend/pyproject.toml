@@ -16,6 +16,14 @@ dependencies = [
     "pyjwt>=2.15.1",
     "google-auth[requests]>=2.63.2",
     "tenacity>=9.2.1",
+    "python-multipart>=0.0.34",
+    "python-docx>=1.2.0",
+    "python-pptx>=1.0.2",
+    "pyarrow>=26.0.1",
+    "pandas>=3.1.2",
+    "openpyxl>=3.1.5",
+    "pymupdf>=2.2",
+    "rapidocr-onnxruntime>=1.4.4",
 ]
 
 [dependency-groups]
@@ -23,6 +31,9 @@ dev = [
     "pytest",
     "pytest-asyncio",
     "respx>=0.23.1",
+]
+docling = [
+    "docling>=2.156.0",
 ]
 
 [tool.uv]

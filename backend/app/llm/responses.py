@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 
 from app.llm.errors import (
+    InputRejected,
     LLMConfigurationError,
     ModelRejected,
     QuotaExceeded,
@@ -14,6 +15,7 @@ from app.llm.errors import (
 from app.llm.quota import current_utc_time, next_utc_midnight
 
 RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({408, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
+INPUT_REJECTED_STATUS_CODES: frozenset[int] = frozenset({400, 403, 413, 422})
 DAILY_LIMIT_MARKERS: tuple[str, ...] = ("per-day", "per day", "free-models-per-day")
 MAX_REASON_LENGTH = 300
 
@@ -71,6 +73,8 @@ def raise_for_status_code(
         raise QuotaExceeded(next_utc_midnight(current_utc_time()), f"OpenRouter daily limit reached ({reason})")
     if status_code in RETRYABLE_STATUS_CODES:
         raise RetryableModelError(model, f"HTTP {status_code}: {reason}", retry_after)
+    if status_code in INPUT_REJECTED_STATUS_CODES:
+        raise InputRejected(model, f"HTTP {status_code}: {reason}")
     raise ModelRejected(model, f"HTTP {status_code}: {reason}")
 
 

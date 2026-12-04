@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -22,6 +22,8 @@ def split_model_list(value: Any) -> Any:
 
 
 ModelList = Annotated[list[str], NoDecode]
+
+ParserBackend = Literal["pymupdf", "docling"]
 
 
 class Settings(BaseSettings):
@@ -57,6 +59,30 @@ class Settings(BaseSettings):
     circuit_failure_threshold: int = 3
     circuit_reset_seconds: float = 60.0
 
+    chat_history_messages: int = 12
+    chat_max_input_chars: int = 8000
+    trace_flush_interval_seconds: float = 0.25
+
+    max_upload_bytes: int = 25 * 1024 * 1024
+    max_files_per_upload: int = 20
+    parser_backend: ParserBackend = "pymupdf"
+    ocr_enabled: bool = True
+    ocr_min_confidence: float = 0.5
+    ocr_max_images: int = 100
+    ocr_min_image_side: int = 64
+    ingestion_processes: int = 1
+    ingestion_max_attempts: int = 3
+    ingestion_retry_base_seconds: float = 5.0
+    ingestion_job_timeout_seconds: float = 600.0
+    ingestion_poll_seconds: float = 1.0
+    ingestion_worker_enabled: bool = True
+    router_confidence_threshold: float = 0.6
+    describe_columns: bool = False
+    parent_chunk_chars: int = 1500
+    child_chunk_chars: int = 400
+    child_chunk_overlap: int = 50
+    dataset_sample_rows: int = 5
+
     @field_validator("data_dir")
     @classmethod
     def resolve_against_repo_root(cls, value: Path) -> Path:
@@ -70,6 +96,10 @@ class Settings(BaseSettings):
     @property
     def app_db_path(self) -> Path:
         return self.data_dir / "app.db"
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.data_dir / "uploads"
 
     @property
     def datasets_db_path(self) -> Path:

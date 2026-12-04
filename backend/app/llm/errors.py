@@ -41,6 +41,10 @@ class ModelRejected(ModelFailure):
     pass
 
 
+class InputRejected(ModelRejected):
+    pass
+
+
 class CircuitOpen(ModelFailure):
     pass
 
@@ -49,6 +53,7 @@ class CircuitOpen(ModelFailure):
 class FailedAttempt:
     model: str
     reason: str
+    input_rejected: bool = False
 
 
 class AllModelsFailed(LLMError):
@@ -56,6 +61,10 @@ class AllModelsFailed(LLMError):
         summary = "; ".join(f"{failure.model}: {failure.reason}" for failure in failures)
         super().__init__(f"Every model failed. {summary or 'No model was available.'}")
         self.failures = failures
+
+    @property
+    def input_rejected(self) -> bool:
+        return bool(self.failures) and all(failure.input_rejected for failure in self.failures)
 
 
 class LLMStreamInterrupted(LLMError):

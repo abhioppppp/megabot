@@ -1,0 +1,111 @@
+from typing import Annotated
+
+from fastapi import APIRouter, File, HTTPException, Response, status
+
+from app.api.dependencies import (
+    CurrentUser,
+    IngestionSignalDependency,
+    SessionDependency,
+    SettingsDependency,
+)
+from app.schemas.documents import (
+    DocumentDetailsResponse,
+    DocumentListResponse,
+    DocumentResponse,
+    ReindexDocumentRequest,
+    UploadDocumentsRequest,
+    UploadDocumentsResponse,
+)
+from app.services.documents import (
+    DocumentBusy,
+    delete_document,
+    list_documents,
+    read_document,
+    read_document_details,
+    reindex_document,
+    upload_documents,
+)
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+def document_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+
+def document_busy(error: DocumentBusy) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+
+
+@router.post("", response_model=UploadDocumentsResponse)
+async def upload(
+    request: Annotated[UploadDocumentsRequest, File()],
+    user: CurrentUser,
+    session: SessionDependency,
+    settings: SettingsDependency,
+    signal: IngestionSignalDependency,
+) -> UploadDocumentsResponse:
+    if len(request.files) > settings.max_files_per_upload:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Upload at most {settings.max_files_per_upload} files at a time",
+        )
+    results = await upload_documents(session, settings, user.id, request.files)
+    if any(result.outcome == "created" for result in results):
+        signal.notify()
+    return UploadDocumentsResponse(results=results)
+
+
+@router.get("", response_model=DocumentListResponse)
+async def read_documents(user: CurrentUser, session: SessionDependency) -> DocumentListResponse:
+    return DocumentListResponse(documents=await list_documents(session, user.id))
+
+
+@router.get("/{document_id}", response_model=DocumentResponse)
+async def read_one_document(document_id: str, user: CurrentUser, session: SessionDependency) -> DocumentResponse:
+    document = await read_document(session, user.id, document_id)
+    if document is None:
+        raise document_not_found()
+    return document
+
+
+@router.get("/{document_id}/details", response_model=DocumentDetailsResponse)
+async def read_details(document_id: str, user: CurrentUser, session: SessionDependency) -> DocumentDetailsResponse:
+    details = await read_document_details(session, user.id, document_id)
+    if details is None:
+        raise document_not_found()
+    return details
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_document(
+    document_id: str, user: CurrentUser, session: SessionDependency, settings: SettingsDependency
+) -> Response:
+    try:
+        deleted = await delete_document(session, settings, user.id, document_id)
+    except DocumentBusy as error:
+        raise document_busy(error) from error
+    if not deleted:
+        raise document_not_found()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{document_id}/reindex", response_model=DocumentResponse, status_code=status.HTTP_202_ACCEPTED)
+async def reindex(
+    document_id: str,
+    request: ReindexDocumentRequest,
+    user: CurrentUser,
+    session: SessionDependency,
+    signal: IngestionSignalDependency,
+) -> DocumentResponse:
+    try:
+        found = await reindex_document(session, user.id, document_id, request.route_override)
+    except DocumentBusy as error:
+        raise document_busy(error) from error
+    if not found:
+        raise document_not_found()
+    signal.notify()
+    document = await read_document(session, user.id, document_id)
+    if document is None:
+        raise document_not_found()
+    return document

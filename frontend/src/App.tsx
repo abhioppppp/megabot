@@ -4,7 +4,11 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { googleClientId, isGoogleSignInConfigured } from '@/features/auth/authApi'
+import { ChatPage } from '@/features/chat/ChatPage'
+import { DocumentsPage } from '@/features/documents/DocumentsPage'
 import { GuestOnly } from '@/features/auth/GuestOnly'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -31,13 +35,16 @@ function AppRoutes() {
       />
       <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route
-        path="/"
         element={
           <RequireAuth>
             <AppShell />
           </RequireAuth>
         }
-      />
+      >
+        <Route index element={<ChatPage />} />
+        <Route path="c/:threadId" element={<ChatPage />} />
+        <Route path="documents" element={<DocumentsPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
@@ -47,9 +54,12 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <GoogleProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <TooltipProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+          <Toaster position="bottom-right" />
+        </TooltipProvider>
       </GoogleProvider>
     </QueryClientProvider>
   )
