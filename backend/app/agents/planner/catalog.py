@@ -1,0 +1,133 @@
+import json
+from dataclasses import dataclass, field
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.agents.tools.registry import ToolDescription, ToolRegistry
+from app.models import Document
+from app.services.sql_catalog import CatalogTable, load_user_catalog
+
+DocumentKind = Literal["prose", "table", "hybrid"]
+
+STORE_KINDS: dict[str, DocumentKind] = {"vector": "prose", "sql": "table", "both": "hybrid"}
+SEARCHABLE_KINDS: frozenset[DocumentKind] = frozenset({"prose", "hybrid"})
+READY_STATUS = "ready"
+DESCRIPTION_CHARACTERS = 60
+TRUNCATION_NOTE = "\n(catalog truncated)"
+
+
+@dataclass(frozen=True)
+class CatalogDocument:
+    name: str
+    kind: DocumentKind
+
+
+@dataclass(frozen=True)
+class CatalogColumn:
+    name: str
+    description: str
+
+
+@dataclass(frozen=True)
+class CatalogTableEntry:
+    table_name: str
+    label: str
+    columns: list[CatalogColumn]
+    hidden_columns: int
+
+
+@dataclass(frozen=True)
+class PlannerCatalog:
+    documents: list[CatalogDocument] = field(default_factory=list)
+    tables: list[CatalogTableEntry] = field(default_factory=list)
+    tools: list[ToolDescription] = field(default_factory=list)
+    column_names: frozenset[str] = frozenset()
+
+    @property
+    def has_documents(self) -> bool:
+        return any(document.kind in SEARCHABLE_KINDS for document in self.documents)
+
+    @property
+    def has_tables(self) -> bool:
+        return bool(self.tables)
+
+    @property
+    def has_tools(self) -> bool:
+        return bool(self.tools)
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.has_documents or self.has_tables or self.has_tools)
+
+    def tool_names(self) -> set[str]:
+        return {tool["name"] for tool in self.tools}
+
+
+def table_entry(table: CatalogTable, columns_per_table: int) -> CatalogTableEntry:
+    columns = [
+        CatalogColumn(column.name, (column.description or "")[:DESCRIPTION_CHARACTERS])
+        for column in table.catalog.columns[:columns_per_table]
+    ]
+    hidden = max(len(table.catalog.columns) - columns_per_table, 0)
+    return CatalogTableEntry(table.table_name, table.label, columns, hidden)
+
+
+async def load_documents(session_factory: async_sessionmaker[AsyncSession], user_id: str) -> list[CatalogDocument]:
+    statement = (
+        select(Document.filename, Document.store)
+        .where(Document.user_id == user_id, Document.status == READY_STATUS)
+        .order_by(Document.created_at.desc())
+    )
+    async with session_factory() as session:
+        rows = (await session.execute(statement)).all()
+    return [CatalogDocument(filename, STORE_KINDS[store]) for filename, store in rows if store in STORE_KINDS]
+
+
+async def build_catalog(
+    session_factory: async_sessionmaker[AsyncSession],
+    user_id: str,
+    registry: ToolRegistry,
+    columns_per_table: int,
+) -> PlannerCatalog:
+    documents = await load_documents(session_factory, user_id)
+    tables = await load_user_catalog(session_factory, user_id)
+    column_names = frozenset(column.name.lower() for table in tables for column in table.catalog.columns)
+    return PlannerCatalog(
+        documents=documents,
+        tables=[table_entry(table, columns_per_table) for table in tables],
+        tools=registry.list_for_planner(),
+        column_names=column_names,
+    )
+
+
+def render_column(column: CatalogColumn) -> str:
+    return f"{column.name} ({column.description})" if column.description else column.name
+
+
+def render_table(table: CatalogTableEntry) -> str:
+    columns = ", ".join(render_column(column) for column in table.columns)
+    more = f", +{table.hidden_columns} more" if table.hidden_columns else ""
+    return f"- {table.table_name} from {table.label}: {columns}{more}"
+
+
+def render_tool(tool: ToolDescription) -> str:
+    schema = json.dumps(tool["input_schema"], separators=(",", ":"))
+    return f"- {tool['name']}: {tool['description']} Input schema: {schema}"
+
+
+def render_section(title: str, lines: list[str]) -> str:
+    return f"{title}:\n" + ("\n".join(lines) if lines else "- none")
+
+
+def render_catalog(catalog: PlannerCatalog, max_characters: int) -> str:
+    sections = [
+        render_section("Tools", [render_tool(tool) for tool in catalog.tools]),
+        render_section("Documents", [f"- {document.name} ({document.kind})" for document in catalog.documents]),
+        render_section("Tables", [render_table(table) for table in catalog.tables]),
+    ]
+    text = "\n\n".join(sections)
+    if len(text) <= max_characters:
+        return text
+    return text[: max(max_characters - len(TRUNCATION_NOTE), 0)] + TRUNCATION_NOTE

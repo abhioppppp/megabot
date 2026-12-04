@@ -12,6 +12,7 @@ export type StreamStatus = 'idle' | 'streaming' | 'finished'
 
 interface ChatStreamState {
   threadId: string | null
+  runId: string | null
   pendingUserText: string | null
   assistantText: string
   citations: Citation[]
@@ -22,6 +23,7 @@ interface ChatStreamState {
   finishedAt: number
   begin: (threadId: string | null, userText: string) => AbortController
   attachThread: (threadId: string) => void
+  setRunId: (runId: string) => void
   appendToken: (text: string) => void
   setSaved: (citations: Citation[], extra: SqlResultExtra | null) => void
   fail: (error: ChatStreamError) => void
@@ -33,6 +35,7 @@ interface ChatStreamState {
 
 const IDLE_STATE = {
   threadId: null,
+  runId: null,
   pendingUserText: null,
   assistantText: '',
   citations: [] as Citation[],
@@ -50,6 +53,7 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
     const controller = new AbortController()
     set({
       threadId,
+      runId: null,
       pendingUserText: userText,
       assistantText: '',
       citations: [],
@@ -61,12 +65,13 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
     return controller
   },
   attachThread: (threadId) => set({ threadId }),
+  setRunId: (runId) => set({ runId }),
   appendToken: (text) => set((state) => ({ assistantText: state.assistantText + text })),
   setSaved: (citations, extra) => set({ citations, extra }),
   fail: (error) => set({ error }),
   finish: () => set({ status: 'finished', controller: null, finishedAt: Date.now() }),
   stop: () => get().controller?.abort(),
-  clearDraft: () => set({ pendingUserText: null, assistantText: '', citations: [], extra: null }),
+  clearDraft: () => set({ pendingUserText: null, runId: null, assistantText: '', citations: [], extra: null }),
   reset: () => {
     get().controller?.abort()
     set(IDLE_STATE)

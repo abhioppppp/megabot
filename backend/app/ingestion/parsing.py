@@ -2,8 +2,8 @@ from pathlib import Path
 
 from app.ingestion.parsed import (
     PARSED_DOCUMENT_FILENAME,
-    ParseError,
     ParsedDocument,
+    ParseError,
     ParseRequest,
     summarize,
 )

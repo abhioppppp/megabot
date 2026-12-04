@@ -8,7 +8,13 @@ from typing import Any
 import pymupdf
 
 from app.ingestion.ocr import OcrOptions, OcrTally, ocr_pdf_page
-from app.ingestion.parsed import BlockSource, ParseError, ParsedDocument, TableRef, TextBlock
+from app.ingestion.parsed import (
+    BlockSource,
+    ParsedDocument,
+    ParseError,
+    TableRef,
+    TextBlock,
+)
 from app.ingestion.tables import save_table
 
 HEADING_SIZE_RATIO = 1.2
@@ -252,7 +258,7 @@ def parse_pdf_with_pymupdf(path: Path, output_dir: Path, ocr: OcrOptions) -> Par
         tables: list[TableRef] = []
         tally = OcrTally(options=ocr)
         pages: list[PageLayout] = []
-        for page_number, page in enumerate(document, start=1):
+        for page_number, page in enumerate(document.pages(), start=1):
             table_areas = extract_page_tables(page, page_number, output_dir, tables)
             pages.append(read_page_layout(page, table_areas, tally))
         page_count = document.page_count

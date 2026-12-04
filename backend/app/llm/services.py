@@ -11,7 +11,12 @@ from app.llm.circuit_breaker import CircuitBreakerRegistry
 from app.llm.embeddings import EmbeddingClient
 from app.llm.gateway import LLMGateway
 from app.llm.http_client import build_openrouter_client
-from app.llm.quota import QuotaController, UtcClock, build_quota_controller, current_utc_time
+from app.llm.quota import (
+    QuotaController,
+    UtcClock,
+    build_quota_controller,
+    current_utc_time,
+)
 from app.llm.types import MonotonicClock, SleepFunction
 
 

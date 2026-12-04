@@ -7,7 +7,13 @@ import respx
 from app.llm.embeddings import truncate_and_normalize
 from app.llm.errors import AllModelsFailed, EmbeddingDimensionError
 from tests.conftest import build_test_settings
-from tests.llm_fakes import EMBEDDINGS_URL, embedding_reply, error_reply, llm_environment, request_body
+from tests.llm_fakes import (
+    EMBEDDINGS_URL,
+    embedding_reply,
+    error_reply,
+    llm_environment,
+    request_body,
+)
 
 EMBEDDING_DIM = 4
 

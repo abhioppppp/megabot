@@ -13,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.db.scoping import scoped_select
-from app.ingestion.file_types import FileRejected, require_allowed_extension, require_matching_content
+from app.ingestion.file_types import (
+    FileRejected,
+    require_allowed_extension,
+    require_matching_content,
+)
 from app.ingestion.pipeline import document_directory, original_file_path
 from app.ingestion.table_loading import drop_document_tables
 from app.models import Chunk, Dataset, Document, Job

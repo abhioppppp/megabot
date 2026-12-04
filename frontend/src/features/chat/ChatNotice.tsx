@@ -18,7 +18,7 @@ function QuotaNotice({ resetAt }: { resetAt: string | null }) {
   return (
     <div
       role="alert"
-      className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+      className="flex gap-3 rounded-lg border border-amber/40 bg-amber/10 px-4 py-3 text-sm text-amber"
     >
       <Clock className="mt-0.5 size-4 shrink-0" />
       <div>

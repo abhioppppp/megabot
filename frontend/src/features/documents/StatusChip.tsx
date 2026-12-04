@@ -35,14 +35,14 @@ export function StatusChip({ document }: { document: DocumentItem }) {
   switch (document.status) {
     case 'ready':
       return (
-        <Chip className="bg-emerald-500/10 text-emerald-700">
+        <Chip className="bg-green/10 text-green">
           <CheckCircle2 className="size-3" />
           ready
         </Chip>
       )
     case 'processing':
       return (
-        <Chip className="bg-sky-500/10 text-sky-700">
+        <Chip className="bg-violet/15 text-violet-soft">
           <Loader2 className="size-3 animate-spin" />
           {stepLabel(document.step)}
         </Chip>

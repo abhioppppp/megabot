@@ -1,6 +1,10 @@
 import asyncio
 
-from app.ingestion.file_types import FileRejected, require_matching_content, sha256_of_file
+from app.ingestion.file_types import (
+    FileRejected,
+    require_matching_content,
+    sha256_of_file,
+)
 from app.ingestion.indexing import (
     clear_document_index,
     profile_document_step,

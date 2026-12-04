@@ -109,7 +109,7 @@ def ocr_image(image_bytes: bytes, tally: OcrTally) -> str:
         return ""
     try:
         png, width, height = normalized_png(image_bytes)
-    except Exception:
+    except (pymupdf.mupdf.FzErrorBase, ValueError, RuntimeError):
         tally.skipped_unreadable += 1
         return ""
     if min(width, height) < tally.options.min_image_side:

@@ -4,9 +4,15 @@ from sqlalchemy import Select, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.scoping import scoped_select
+from app.llm.types import to_message_role
 from app.models import Message, Thread
 from app.models.base import insertion_order
-from app.schemas.threads import Citation, MessageResponse, SqlResultExtra, ThreadResponse
+from app.schemas.threads import (
+    Citation,
+    MessageResponse,
+    SqlResultExtra,
+    ThreadResponse,
+)
 
 THREAD_TITLE_LENGTH = 50
 
@@ -22,7 +28,7 @@ def to_thread_response(thread: Thread) -> ThreadResponse:
 def to_message_response(message: Message) -> MessageResponse:
     return MessageResponse(
         id=message.id,
-        role=message.role,
+        role=to_message_role(message.role),
         content=message.content,
         citations=[Citation.model_validate(item) for item in message.citations or []],
         extra=SqlResultExtra.model_validate(message.extra) if message.extra else None,
@@ -56,7 +62,7 @@ async def delete_thread(session: AsyncSession, user_id: str, thread_id: str) -> 
     return bool(getattr(result, "rowcount", 0))
 
 
-def thread_messages_statement(user_id: str, thread_id: str) -> Select[tuple[Message]]:
+def thread_messages_statement(user_id: str, thread_id: str) -> Select[Message]:
     return (
         select(Message)
         .join(Thread, Thread.id == Message.thread_id)

@@ -1,11 +1,14 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
+from app.agents.graph.builder import compile_graph
+from app.agents.tools.echo import build_default_registry
 from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
 from app.api.health import router as health_router
@@ -23,6 +26,11 @@ from app.llm.services import LLMServices, build_llm_services
 from app.services.chat import ActiveRuns
 
 logger = structlog.get_logger(__name__)
+
+
+async def prepare_checkpointer(checkpointer: AsyncSqliteSaver) -> None:
+    await checkpointer.conn.execute("PRAGMA journal_mode=WAL")
+    await checkpointer.setup()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -43,11 +51,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         llm_services: LLMServices | None = None
         parser_pool: ParserPool | None = None
         worker: IngestionWorker | None = None
+        exit_stack = AsyncExitStack()
         try:
             await run_startup_checks(engine, session_factory, resolved_settings)
             initialize_datasets_database(resolved_settings.datasets_db_path)
             llm_services = build_llm_services(resolved_settings, engine, session_factory)
             app.state.llm_services = llm_services
+            checkpointer = await exit_stack.enter_async_context(
+                AsyncSqliteSaver.from_conn_string(str(resolved_settings.checkpoints_db_path))
+            )
+            await prepare_checkpointer(checkpointer)
+            app.state.checkpointer = checkpointer
+            app.state.tool_registry = build_default_registry()
+            app.state.chat_graph = compile_graph(checkpointer)
             parser_pool = ParserPool(resolved_settings.ingestion_processes)
             if resolved_settings.ingestion_worker_enabled:
                 worker = IngestionWorker(
@@ -78,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await asyncio.to_thread(parser_pool.shutdown)
             if llm_services is not None:
                 await llm_services.close()
+            await exit_stack.aclose()
             await engine.dispose()
             logger.info("api_stopped")
 

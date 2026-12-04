@@ -10,7 +10,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.sql import NO_TABLES_MESSAGE, SqlContext, SqlDependencies, sql_answer
-from app.api.dependencies import get_chat_gateway, get_sql_planner
+from app.api.dependencies import (
+    get_chat_gateway,
+    get_sql_planner,
+    get_structured_gateway,
+)
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.db.datasets import initialize_datasets_database, open_dataset_writer
@@ -21,6 +25,7 @@ from app.llm.types import ChatMessage, LLMResult, Tier
 from app.main import create_app
 from app.services.sql_catalog import CatalogTable, link_tables
 from tests.conftest import build_test_settings
+from tests.llm_fakes import UnexpectedStructuredCall
 
 ALICE = "user-alice"
 BOB = "user-bob"
@@ -323,6 +328,7 @@ def api(sql_settings: Settings) -> Iterator[tuple[TestClient, ScriptedPlanner, d
     app = create_app(sql_settings)
     app.dependency_overrides[get_sql_planner] = lambda: planner
     app.dependency_overrides[get_chat_gateway] = lambda: stream
+    app.dependency_overrides[get_structured_gateway] = UnexpectedStructuredCall
     headers = {"Authorization": f"Bearer {create_access_token(ALICE, sql_settings)}"}
     with TestClient(app) as client:
         yield client, planner, headers
@@ -336,7 +342,7 @@ def test_chat_endpoint_answers_in_data_mode_and_saves_the_result(
     thread_id = client.post("/threads", json={}, headers=headers).json()["id"]
 
     response = client.post(
-        f"/threads/{thread_id}/chat", json={"content": "Revenue by region?", "retrieval": "sql"}, headers=headers
+        f"/threads/{thread_id}/chat", json={"content": "Revenue by region?", "mode": "data"}, headers=headers
     )
 
     assert response.status_code == 200

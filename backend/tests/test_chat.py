@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_chat_gateway
+from app.api.dependencies import get_chat_gateway, get_structured_gateway
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.db.session import build_engine, build_session_factory
@@ -17,6 +17,7 @@ from app.llm.errors import QuotaExceeded
 from app.llm.types import ChatMessage, Tier
 from app.main import create_app
 from app.models import User
+from tests.llm_fakes import UnexpectedStructuredCall
 
 QUOTA_RESET = datetime(2026, 12, 4, 0, 0, tzinfo=UTC)
 
@@ -73,6 +74,7 @@ async def harness(migrated_settings: Settings) -> AsyncIterator[ChatHarness]:
     gateway = FakeGateway()
     app = create_app(migrated_settings)
     app.dependency_overrides[get_chat_gateway] = lambda: gateway
+    app.dependency_overrides[get_structured_gateway] = UnexpectedStructuredCall
     with TestClient(app) as client:
         yield ChatHarness(
             client=client,
@@ -100,7 +102,9 @@ def new_thread(harness: ChatHarness, headers: dict[str, str]) -> str:
 
 
 def send_chat(harness: ChatHarness, thread_id: str, content: str, headers: dict[str, str]) -> Iterator[dict[str, Any]]:
-    response = harness.client.post(f"/threads/{thread_id}/chat", json={"content": content}, headers=headers)
+    response = harness.client.post(
+        f"/threads/{thread_id}/chat", json={"content": content, "mode": "chat"}, headers=headers
+    )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     return iter(parse_sse(response.text))
@@ -115,18 +119,36 @@ def stored_trace_events(settings: Settings, thread_id: str) -> list[tuple[int, s
     return [(int(seq), str(event_type), message_id) for seq, event_type, message_id in rows]
 
 
+def without_trace(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [event for event in events if event["type"] != "trace"]
+
+
+def run_summaries(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        event["payload"]["data"]
+        for event in events
+        if event["type"] == "trace" and event["payload"]["node"] == "run_summary"
+    ]
+
+
 def test_chat_streams_ordered_tokens_then_done(harness: ChatHarness) -> None:
     thread_id = new_thread(harness, harness.alice)
 
-    events = list(send_chat(harness, thread_id, "Say hello", harness.alice))
+    all_events = list(send_chat(harness, thread_id, "Say hello", harness.alice))
+    events = without_trace(all_events)
 
     assert [event["type"] for event in events] == ["token"] * 4 + ["message_saved", "done"]
-    assert [event["seq"] for event in events] == list(range(1, 7))
+    assert [event["seq"] for event in all_events] == list(range(1, len(all_events) + 1))
     assert "".join(event["payload"]["text"] for event in events[:4]) == "Hello there!"
     assert events[-1]["payload"] == {}
     assert harness.gateway.tiers == ["answer"]
     assert harness.gateway.prompts[0][0]["role"] == "system"
     assert harness.gateway.prompts[0][-1] == {"role": "user", "content": "Say hello"}
+    [summary] = run_summaries(all_events)
+    assert summary["status"] == "ok" and summary["route"] == "chat"
+    offsets = [event["payload"]["at_ms"] for event in all_events if event["type"] == "trace"]
+    assert offsets == sorted(offsets) and all(isinstance(offset, int) for offset in offsets)
+    assert all_events[-2]["payload"]["node"] == "run_summary"
 
 
 def test_chat_persists_both_messages_and_trace_events(harness: ChatHarness) -> None:
@@ -186,7 +208,7 @@ def test_quota_exceeded_becomes_error_event_with_reset_time(harness: ChatHarness
     harness.gateway.error = QuotaExceeded(QUOTA_RESET)
     thread_id = new_thread(harness, harness.alice)
 
-    events = list(send_chat(harness, thread_id, "Hi", harness.alice))
+    events = without_trace(list(send_chat(harness, thread_id, "Hi", harness.alice)))
 
     assert [event["type"] for event in events] == ["error", "done"]
     payload = events[0]["payload"]
@@ -200,8 +222,11 @@ def test_unexpected_failure_becomes_readable_error(harness: ChatHarness) -> None
     harness.gateway.error = RuntimeError("boom")
     thread_id = new_thread(harness, harness.alice)
 
-    events = list(send_chat(harness, thread_id, "Hi", harness.alice))
+    all_events = list(send_chat(harness, thread_id, "Hi", harness.alice))
+    events = without_trace(all_events)
 
+    [summary] = run_summaries(all_events)
+    assert summary["status"] == "error"
     assert events[0]["type"] == "error"
     assert events[0]["payload"]["code"] == "internal_error"
     assert "boom" not in events[0]["payload"]["message"]

@@ -21,15 +21,12 @@ export function resolveRetrievalOptions(
   scopedDocumentIds: string[],
   available: DocumentItem[],
 ): RetrievalOptions {
-  if (mode === 'chat') {
-    return { retrieval: 'none', documentIds: null }
-  }
-  if (mode === 'data') {
-    return { retrieval: 'sql', documentIds: null }
+  if (mode !== 'documents') {
+    return { mode, documentIds: null }
   }
   const availableIds = new Set(available.map((document) => document.id))
   const scoped = scopedDocumentIds.filter((id) => availableIds.has(id))
-  return { retrieval: 'rag', documentIds: scoped.length > 0 ? scoped : null }
+  return { mode, documentIds: scoped.length > 0 ? scoped : null }
 }
 
 export function useRetrievalOptions(): () => RetrievalOptions {

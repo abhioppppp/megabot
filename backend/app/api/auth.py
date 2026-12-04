@@ -1,12 +1,21 @@
 from fastapi import APIRouter
 
-from app.api.dependencies import CurrentUser, SessionDependency, SettingsDependency, unauthorized
+from app.api.dependencies import (
+    CurrentUser,
+    SessionDependency,
+    SettingsDependency,
+    unauthorized,
+)
 from app.core import google_identity
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.models import User
 from app.schemas.auth import GoogleLoginRequest, TokenResponse, UserResponse
-from app.services.auth import UnverifiedGoogleEmailError, sign_in_with_google, to_user_response
+from app.services.auth import (
+    UnverifiedGoogleEmailError,
+    sign_in_with_google,
+    to_user_response,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

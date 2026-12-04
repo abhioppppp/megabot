@@ -26,23 +26,28 @@ function document(id: string, overrides: Partial<DocumentItem> = {}): DocumentIt
 describe('resolveRetrievalOptions', () => {
   const available = [document('a'), document('b')]
 
-  it('skips retrieval in chat mode', () => {
-    expect(resolveRetrievalOptions('chat', ['a'], available)).toEqual({ retrieval: 'none', documentIds: null })
+  it('lets the planner decide in auto mode without a document scope', () => {
+    expect(resolveRetrievalOptions('auto', ['a'], available)).toEqual({ mode: 'auto', documentIds: null })
+  })
+
+  it('sends manual modes as overrides', () => {
+    expect(resolveRetrievalOptions('chat', ['a'], available)).toEqual({ mode: 'chat', documentIds: null })
+    expect(resolveRetrievalOptions('tools', ['a'], available)).toEqual({ mode: 'tools', documentIds: null })
   })
 
   it('searches everything when nothing is selected', () => {
-    expect(resolveRetrievalOptions('documents', [], available)).toEqual({ retrieval: 'rag', documentIds: null })
+    expect(resolveRetrievalOptions('documents', [], available)).toEqual({ mode: 'documents', documentIds: null })
   })
 
   it('drops selections that are no longer searchable', () => {
     expect(resolveRetrievalOptions('documents', ['b', 'gone'], available)).toEqual({
-      retrieval: 'rag',
+      mode: 'documents',
       documentIds: ['b'],
     })
   })
 
   it('asks the SQL agent in data mode without a document scope', () => {
-    expect(resolveRetrievalOptions('data', ['a'], available)).toEqual({ retrieval: 'sql', documentIds: null })
+    expect(resolveRetrievalOptions('data', ['a'], available)).toEqual({ mode: 'data', documentIds: null })
   })
 })
 

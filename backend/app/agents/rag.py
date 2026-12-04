@@ -76,6 +76,7 @@ class RagState:
     sources: list[NumberedSource] = field(default_factory=list)
     context_tokens: int = 0
     answered_from_documents: bool = False
+    no_sources_reason: str | None = None
     citations: list[Citation] = field(default_factory=list)
 
 
@@ -242,7 +243,14 @@ async def build_context(ctx: RagContext, state: RagState, hits: list[FusedHit]) 
         wanted = [*{hit.chunk_id for hit in hits}, *{hit.parent_id for hit in hits if hit.parent_id is not None}]
         chunks = await ctx.deps.retrieval.load_chunks(wanted, state.user_id)
         state.sources, state.context_tokens = fit_to_budget(parent_sources(hits, chunks), settings.rag_context_tokens)
-        step.record(chunks=len(state.sources), approx_tokens=state.context_tokens)
+        step.record(
+            chunks=len(state.sources),
+            approx_tokens=state.context_tokens,
+            sources=[
+                {"n": source.n, "chunk_id": source.chunk_id, "filename": source.filename, "page": source.page}
+                for source in state.sources
+            ],
+        )
 
 
 def sources_block(sources: Sequence[NumberedSource]) -> str:
@@ -282,14 +290,14 @@ async def answer_without_sources(ctx: RagContext, reason: str) -> None:
         step.record(skipped=reason, chat_requests=0)
 
 
-async def rag_answer(ctx: RagContext, query: str, user_id: str, document_ids: list[str] | None) -> RagState:
+async def gather_sources(ctx: RagContext, query: str, user_id: str, document_ids: list[str] | None) -> RagState:
     settings = ctx.deps.settings
     state = RagState(query=query, user_id=user_id, document_ids=document_ids)
     ctx.state = state
     hits = await retrieve(ctx, state)
     state.hits = hits
     if not has_relevant_hits(hits, settings.rag_min_fused_score):
-        await answer_without_sources(ctx, "no relevant sources")
+        state.no_sources_reason = "no relevant sources"
         return state
     top = hits[: settings.rag_top_n]
     if settings.rerank_with_llm:
@@ -297,11 +305,18 @@ async def rag_answer(ctx: RagContext, query: str, user_id: str, document_ids: li
     if settings.grade_chunks:
         top = await grade_hits(ctx, state, top)
         if not top:
-            await answer_without_sources(ctx, "every source was graded irrelevant")
+            state.no_sources_reason = "every source was graded irrelevant"
             return state
     await build_context(ctx, state, top)
     if not state.sources:
-        await answer_without_sources(ctx, "no source text could be loaded")
+        state.no_sources_reason = "no source text could be loaded"
+    return state
+
+
+async def rag_answer(ctx: RagContext, query: str, user_id: str, document_ids: list[str] | None) -> RagState:
+    state = await gather_sources(ctx, query, user_id, document_ids)
+    if state.no_sources_reason is not None:
+        await answer_without_sources(ctx, state.no_sources_reason)
         return state
     await generate(ctx, state)
     return state

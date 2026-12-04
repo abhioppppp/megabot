@@ -1,5 +1,6 @@
 import { deleteJson, getJson, postJson } from '@/lib/api'
 import { postEventStream } from '@/lib/sse'
+import type { ChatMode } from '@/stores/chatOptionsStore'
 
 export interface Thread {
   id: string
@@ -47,10 +48,8 @@ export interface ChatMessage {
   created_at: string
 }
 
-export type RetrievalMode = 'none' | 'rag' | 'sql'
-
 export interface RetrievalOptions {
-  retrieval: RetrievalMode
+  mode: ChatMode
   documentIds: string[] | null
 }
 
@@ -121,10 +120,10 @@ export function getSourceChunk(documentId: string, chunkId: number): Promise<Sou
 }
 
 function chatRequestBody(content: string, options: RetrievalOptions): Record<string, unknown> {
-  if (options.retrieval === 'rag') {
-    return { content, retrieval: 'rag', document_ids: options.documentIds }
+  if (options.mode === 'documents') {
+    return { content, mode: options.mode, document_ids: options.documentIds }
   }
-  return { content, retrieval: options.retrieval }
+  return { content, mode: options.mode }
 }
 
 export async function* streamChat(

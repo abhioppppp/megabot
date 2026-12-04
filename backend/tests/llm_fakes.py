@@ -122,3 +122,8 @@ def embedding_reply(vectors: list[list[float]], shuffle: bool = False) -> httpx.
     if shuffle:
         items.reverse()
     return httpx.Response(200, json={"data": items, "usage": {"prompt_tokens": 3 * len(vectors)}})
+
+
+class UnexpectedStructuredCall:
+    async def generate_structured(self, schema: object, messages: object, tier: object) -> object:
+        raise AssertionError("This test must not call the planner")

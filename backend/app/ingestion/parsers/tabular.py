@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from app.ingestion.parsed import ParseError, ParsedDocument, TableRef, TextBlock
+from app.ingestion.parsed import ParsedDocument, ParseError, TableRef, TextBlock
 from app.ingestion.parsers.text import read_text
 from app.ingestion.tables import save_table
 

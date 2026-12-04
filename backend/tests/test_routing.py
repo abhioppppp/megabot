@@ -18,7 +18,11 @@ from app.db.datasets import open_dataset_reader
 from app.db.session import build_engine, build_session_factory
 from app.ingestion.file_types import extension_of
 from app.ingestion.indexing import ColumnDescription, ColumnDescriptions
-from app.ingestion.pipeline import IngestionServices, document_directory, original_file_path
+from app.ingestion.pipeline import (
+    IngestionServices,
+    document_directory,
+    original_file_path,
+)
 from app.ingestion.pool import ParserPool
 from app.ingestion.router import RouterVerdict
 from app.ingestion.worker import IngestionSignal, IngestionWorker

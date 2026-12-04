@@ -103,9 +103,45 @@ If the daily OpenRouter quota runs out while a document is being embedded, the j
 
 The switch under the message box picks how Megabot answers:
 
+- **Auto** (the default) lets the planner decide for each message.
 - **Chat** answers from the model alone.
 - **Documents** answers from your uploaded text with citations.
 - **Data** answers questions about your tables with SQL.
+- **Tools** uses one of the registered tools.
+
+Every mode other than Auto is a manual override and skips the planner.
+
+## Automatic routing
+
+In **Auto** mode each message goes through a LangGraph supervisor:
+
+1. **Rules first, no model call.** Greetings and small talk go straight to chat, and so does everything when you have no documents, tables or tools.
+2. **One planner call** (router model) checks the message is safe, rewrites it as a standalone question using the last few turns, and picks a route: `chat`, `rag` (documents), `sql` (data), `tool`, or `hybrid` with two or three of documents, data and tool. It sees a compact catalog of your documents, tables with their columns, and the registered tools with their input schemas. An invalid reply gets one repair attempt; if that fails too, keyword rules pick the route (aggregate words or a known column name mean data, otherwise documents if you have any, otherwise chat).
+3. **Sanitizing, no model call.** Parts that cannot work are dropped with a reason: data without tables, documents without searchable documents, an unknown tool, or tool arguments that fail the tool's input model. One remaining part becomes that part's route; none means chat.
+4. **The agents run.** A single route uses the existing agent, which writes the answer itself. For hybrid, the parts run concurrently; when the data part needs names found in the documents (`documents_first`), the document search runs first and its passages go into the SQL prompt. A part that fails is reported as unavailable; the others still answer.
+5. **One final answer call** combines the passages (with citations), the query result (shown as a table with its SQL) and the tool output.
+
+Typical cost: greetings 1 request; chat 2; documents 2 plus 1 embedding; data 3; tool 2; hybrid 3 plus 1 embedding. Every trace step, and a `plan` event with the full plan, the parts dropped and why, and whether the fallback was used, are streamed and saved in `trace_events`.
+
+The conversation state of each thread is checkpointed in `data\checkpoints.db`, so follow-up questions such as "and by month?" are understood. Deleting a chat deletes its checkpoints.
+
+Tools live in a registry (`backend\app\agents\tools`). Each tool has a name, a description, a Pydantic input model and an async handler, and its arguments are always validated before it runs. Only a placeholder `echo` tool is registered for now; new tools are added by registering them, without changes to the planner or the graph.
+
+## Reasoning trace panel
+
+The right-hand panel shows how each answer was produced. Toggle it with the **Trace** button or **Ctrl+.**; the choice is remembered. Below 1100 px wide it opens as a drawer, and below 768 px the sidebar is a drawer too.
+
+- **Live:** while a reply streams, the panel follows the run from the SSE `trace` events.
+- **History:** **View trace** under any answer loads its stored events from `GET /threads/{thread_id}/traces?message_id=...`, so past answers can be inspected after a reload.
+- **Timeline:** one card per step, timed from the start of the run (mm:ss.mmm): the plan (intent, route, rewritten query, reason, safety, dropped parts), retrieval hits with their vector and keyword ranks and which were cited, the SQL with its validation result, rows and repairs, tool calls, and each LLM call with model, tokens, latency and requests spent.
+- **Graph:** the supervisor graph (Planner, RAG, SQL, Tool, Chat, Synth). Nodes show running, done, error, skipped (with the reason) or not taken, and the path the run took is highlighted.
+- **Cost:** requests spent, tokens, time per node and the quota left after the run. Answers saved before cost tracking existed show "not recorded".
+
+Each answer also gets a plan card above it (route, parts, reason and dropped parts) and source chips below it: teal for document passages, pink for the SQL query and amber for tool calls.
+
+Every run ends with exactly one `run_summary` trace event. Every OpenRouter call made during a run, including embeddings, adds an `llm_call` event that counts its retries and fallbacks.
+
+To try a mixed question, upload `samples\usa_presidents.pdf` and `samples\president_salaries.csv`, then ask in Auto mode: "list the presidents in the USA doc and the average salary of them".
 
 ## Answering from documents
 
@@ -160,6 +196,8 @@ Every OpenRouter request counts against the daily limit before it is sent, inclu
 ```powershell
 Set-Location backend
 uv run pytest
+uv run ruff check app tests
+uv run mypy
 Set-Location ..
 
 npm run lint --prefix frontend
@@ -214,6 +252,11 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `SQL_SUMMARY_ROWS` | Result rows shown to the model for that answer, default 20 |
 | `SQL_LINK_MAX_TABLES` | Most tables put in the SQL prompt when not all fit, default 5 |
 | `SQL_LINK_ALL_COLUMNS` | With at most this many columns in total, every table goes in the prompt, default 40 |
+| `PLANNER_HISTORY_MESSAGES` | Earlier messages the planner sees when rewriting a follow-up, default 6 |
+| `PLANNER_CATALOG_CHARACTERS` | Size cap for the documents, tables and tools summary in the planner prompt, default 4000 |
+| `PLANNER_COLUMNS_PER_TABLE` | Columns listed per table in that summary before "+N more", default 12 |
+| `GRAPH_HISTORY_MESSAGES` | Messages kept in each thread's checkpointed state, default 20 |
+| `HYBRID_DOCUMENT_CONTEXT_CHARACTERS` | Passage text passed to the SQL prompt when documents come first, default 3000 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
 | `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
 | `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |

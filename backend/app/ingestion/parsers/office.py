@@ -11,7 +11,7 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from app.ingestion.ocr import OcrOptions, OcrTally, ocr_image
-from app.ingestion.parsed import ParseError, ParsedDocument, TableRef, TextBlock
+from app.ingestion.parsed import ParsedDocument, ParseError, TableRef, TextBlock
 from app.ingestion.tables import frame_from_rows, save_table
 
 WORD_HEADING_STYLE_PREFIXES: tuple[str, ...] = ("Heading", "Title")

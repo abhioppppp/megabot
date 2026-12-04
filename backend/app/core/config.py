@@ -96,6 +96,11 @@ class Settings(BaseSettings):
     sql_summary_rows: int = 20
     sql_link_max_tables: int = 5
     sql_link_all_columns: int = 40
+    planner_history_messages: int = 6
+    planner_catalog_characters: int = 4000
+    planner_columns_per_table: int = 12
+    graph_history_messages: int = 20
+    hybrid_document_context_characters: int = 3000
 
     @field_validator("data_dir")
     @classmethod
@@ -118,6 +123,10 @@ class Settings(BaseSettings):
     @property
     def datasets_db_path(self) -> Path:
         return self.data_dir / "datasets.db"
+
+    @property
+    def checkpoints_db_path(self) -> Path:
+        return self.data_dir / "checkpoints.db"
 
     @property
     def app_db_url(self) -> str:

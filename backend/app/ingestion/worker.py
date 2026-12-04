@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -201,35 +202,24 @@ class IngestionWorker:
         for step in self._pipeline:
             await mark_step(self._session_factory, job, step.name)
             context.step_detail = {}
-            requests_before = context.requests_spent
-            started = time.perf_counter()
-
-            def entry(status: str, **values: Any) -> dict[str, Any]:
-                return {
-                    "step": step.name,
-                    "status": status,
-                    "duration_ms": round((time.perf_counter() - started) * 1000),
-                    "requests": context.requests_spent - requests_before,
-                    "at": self._utc_clock().isoformat(),
-                    **values,
-                }
+            timer = StepTimer(step.name, time.perf_counter(), context.requests_spent)
 
             try:
                 context = await step.run(context)
             except asyncio.CancelledError:
                 raise
             except QuotaExceeded as error:
-                await self._record(job, log, entry("deferred", error=str(error)))
+                await self._record(job, log, timer.entry(context, self._utc_clock(), "deferred", error=str(error)))
                 raise JobDeferred(f"{step.name}: {error}", error.resets_at) from error
             except StepError as error:
-                await self._record(job, log, entry("failed", error=str(error)))
+                await self._record(job, log, timer.entry(context, self._utc_clock(), "failed", error=str(error)))
                 raise JobFailed(f"{step.name}: {error}", isinstance(error, PermanentStepError)) from error
             except Exception as error:
                 logger.exception("ingestion_step_crashed", job_id=job.id, step=step.name)
                 message = f"{type(error).__name__}: {error}"
-                await self._record(job, log, entry("failed", error=message))
+                await self._record(job, log, timer.entry(context, self._utc_clock(), "failed", error=message))
                 raise JobFailed(f"{step.name} failed unexpectedly: {message}") from error
-            await self._record(job, log, entry("ok", detail=context.step_detail))
+            await self._record(job, log, timer.entry(context, self._utc_clock(), "ok", detail=context.step_detail))
         return context
 
     def _retry_delay(self, attempts: int) -> timedelta:
@@ -244,6 +234,23 @@ class IngestionWorker:
         available_at = self._utc_clock() + self._retry_delay(job.attempts)
         await mark_retry(self._session_factory, job, message, available_at)
         logger.warning("ingestion_job_retrying", job_id=job.id, attempt=job.attempts, error=message)
+
+
+@dataclass(frozen=True)
+class StepTimer:
+    step_name: str
+    started: float
+    requests_before: int
+
+    def entry(self, context: IngestionContext, at: datetime, status: str, **values: Any) -> dict[str, Any]:
+        return {
+            "step": self.step_name,
+            "status": status,
+            "duration_ms": round((time.perf_counter() - self.started) * 1000),
+            "requests": context.requests_spent - self.requests_before,
+            "at": at.isoformat(),
+            **values,
+        }
 
 
 def routing_outcome(context: IngestionContext) -> RoutingOutcome:

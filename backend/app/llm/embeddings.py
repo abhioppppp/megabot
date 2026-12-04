@@ -20,12 +20,14 @@ from app.llm.responses import (
     read_json_body,
     transport_failure,
 )
+from app.llm.telemetry import CallMeter, report_call
 from app.llm.types import EmbeddingResult, MonotonicClock
 from app.models import EmbeddingCache
 from app.models.base import utc_now
 
 EMBEDDINGS_PATH = "embeddings"
 CACHE_LOOKUP_CHUNK_SIZE = 500
+EMBEDDING_TIER = "embedding"
 
 
 def content_hash(text: str) -> str:
@@ -77,8 +79,9 @@ def read_embedding_batch(model: str, body: Any, expected_count: int) -> Embeddin
     vectors = [item.get("embedding") for item in ordered]
     if not all(isinstance(vector, list) for vector in vectors):
         raise ModelRejected(model, "an embedding in the response is not a list of numbers")
-    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
-    return EmbeddingBatch(vectors=vectors, prompt_tokens=usage.get("prompt_tokens"))
+    usage = body.get("usage")
+    prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    return EmbeddingBatch(vectors=vectors, prompt_tokens=prompt_tokens)
 
 
 class EmbeddingClient:
@@ -140,7 +143,7 @@ class EmbeddingClient:
             await session.execute(statement)
             await session.commit()
 
-    async def _request_batch(self, texts: Sequence[str]) -> EmbeddingBatch:
+    async def _request_batch(self, texts: Sequence[str], meter: CallMeter) -> EmbeddingBatch:
         async def send(model: str) -> EmbeddingBatch:
             try:
                 response = await self._http.post(
@@ -153,7 +156,7 @@ class EmbeddingClient:
                 raise_for_failed_response(model, response, body)
             return read_embedding_batch(model, body, len(texts))
 
-        batch, _attempts = await self._runner.run([self.model], send)
+        batch, _attempts = await self._runner.run([self.model], send, meter)
         return batch
 
     async def embed_texts(self, texts: Sequence[str]) -> EmbeddingResult:
@@ -169,9 +172,17 @@ class EmbeddingClient:
             for hash_value, text in zip(hashes, texts, strict=True)
             if hash_value not in vectors_by_hash
         }
-        new_vectors, requests, prompt_tokens = await self._embed_missing(missing)
+        meter = CallMeter(first_model=self.model)
+        try:
+            new_vectors, requests, prompt_tokens = await self._embed_missing(missing, meter)
+        except BaseException as error:
+            elapsed = round((self._clock() - started) * 1000)
+            await report_call(
+                meter.build_record("embedding", EMBEDDING_TIER, elapsed, cache_hits=cache_hits, error=error)
+            )
+            raise
         vectors_by_hash.update(new_vectors)
-        return EmbeddingResult(
+        result = EmbeddingResult(
             vectors=[vectors_by_hash[hash_value] for hash_value in hashes],
             model=self.model,
             cache_hits=cache_hits,
@@ -179,16 +190,27 @@ class EmbeddingClient:
             latency_ms=round((self._clock() - started) * 1000),
             prompt_tokens=prompt_tokens,
         )
+        await report_call(
+            meter.build_record(
+                "embedding",
+                EMBEDDING_TIER,
+                result.latency_ms,
+                final_model=self.model,
+                prompt_tokens=prompt_tokens,
+                cache_hits=cache_hits,
+            )
+        )
+        return result
 
     async def _embed_missing(
-        self, missing: dict[str, str]
+        self, missing: dict[str, str], meter: CallMeter
     ) -> tuple[dict[str, list[float]], int, int | None]:
         new_vectors: dict[str, list[float]] = {}
         prompt_tokens: int | None = None
         missing_hashes = list(missing)
         batches = batched(missing_hashes, self._settings.embed_batch_size)
         for hash_batch in batches:
-            batch = await self._request_batch([missing[hash_value] for hash_value in hash_batch])
+            batch = await self._request_batch([missing[hash_value] for hash_value in hash_batch], meter)
             normalized = {
                 hash_value: as_float32(truncate_and_normalize(vector, self._settings.embedding_dim))
                 for hash_value, vector in zip(hash_batch, batch.vectors, strict=True)

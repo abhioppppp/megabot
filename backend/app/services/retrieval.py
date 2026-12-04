@@ -56,6 +56,7 @@ class FusedHit:
     def as_trace(self) -> dict[str, Any]:
         return {
             "chunk_id": self.chunk_id,
+            "parent_id": self.parent_id,
             "document_id": self.document_id,
             "vector_rank": self.vector_rank,
             "keyword_rank": self.keyword_rank,

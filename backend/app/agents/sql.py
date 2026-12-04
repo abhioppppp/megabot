@@ -8,11 +8,26 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.agents.rag import StreamingGateway
 from app.agents.trace import TraceEmitter, trace_step
 from app.core.config import Settings
-from app.llm.structured import InvalidStructuredOutput, parse_structured_output, schema_instruction
+from app.llm.structured import (
+    InvalidStructuredOutput,
+    parse_structured_output,
+    schema_instruction,
+)
 from app.llm.types import ChatMessage, LLMResult, Tier
 from app.schemas.threads import SqlResultExtra, SqlTableRef
-from app.services.sql_catalog import CatalogTable, SchemaLink, describe_tables, link_tables, load_user_catalog
-from app.services.sql_executor import SqlExecutionError, SqlExecutionRequest, SqlResultSet, run_readonly_query
+from app.services.sql_catalog import (
+    CatalogTable,
+    SchemaLink,
+    describe_tables,
+    link_tables,
+    load_user_catalog,
+)
+from app.services.sql_executor import (
+    SqlExecutionError,
+    SqlExecutionRequest,
+    SqlResultSet,
+    run_readonly_query,
+)
 from app.services.sql_validator import SqlValidationError, ValidatedSql, validate_sql
 
 PLAN_TIER: Tier = "answer"
@@ -40,6 +55,18 @@ PLAN_PROMPT = (
     "explanation to say briefly what the tables contain instead. Never write a query that does not "
     "answer the question.\n\n"
     "Tables:\n\n"
+)
+
+PARTIAL_QUESTION_PROMPT = (
+    "The user's message may also ask for things that are answered elsewhere, from their documents or a "
+    "tool. Write SQL only for the part these tables can answer and ignore the rest. Set answerable to "
+    "false only when no part of the message can be answered from these tables."
+)
+
+DOCUMENT_CONTEXT_PROMPT = (
+    "Passages from the user's documents that mention entities relevant to the question. When the question "
+    "is about entities named here, filter on their names, for example WHERE name IN ('A', 'B'). Match the "
+    "spelling used in the table's sample values.\n\n"
 )
 
 ANSWER_PROMPT = (
@@ -110,10 +137,24 @@ def allowed_tables(state: SqlState) -> frozenset[str]:
     return frozenset(table.table_name for table in state.catalog)
 
 
-def plan_messages(link: SchemaLink, history: Sequence[ChatMessage], question: str) -> list[ChatMessage]:
+def document_context_message(document_context: str) -> ChatMessage:
+    return {"role": "system", "content": DOCUMENT_CONTEXT_PROMPT + document_context}
+
+
+def plan_messages(
+    link: SchemaLink,
+    history: Sequence[ChatMessage],
+    question: str,
+    document_context: str | None = None,
+    partial: bool = False,
+) -> list[ChatMessage]:
+    context = [document_context_message(document_context)] if document_context else []
+    partial_note: list[ChatMessage] = [{"role": "system", "content": PARTIAL_QUESTION_PROMPT}] if partial else []
     return [
         schema_instruction(SqlPlan),
         {"role": "system", "content": PLAN_PROMPT + describe_tables(link.tables)},
+        *partial_note,
+        *context,
         *history,
         {"role": "user", "content": question},
     ]
@@ -202,8 +243,10 @@ def failing_sql(attempt: PlanAttempt) -> str:
     return attempt.plan.sql if attempt.plan is not None else attempt.raw_text
 
 
-async def plan_and_run(ctx: SqlContext, state: SqlState, link: SchemaLink) -> None:
-    messages = plan_messages(link, ctx.history, state.question)
+async def plan_and_run(
+    ctx: SqlContext, state: SqlState, link: SchemaLink, document_context: str | None = None, partial: bool = False
+) -> None:
+    messages = plan_messages(link, ctx.history, state.question, document_context, partial)
     attempt = await request_plan(ctx, state, messages, "sql_generated", {"tables": [t.table_name for t in link.tables]})
     repairs = 0
     while True:
@@ -337,18 +380,28 @@ async def answer_with_failure(ctx: SqlContext, state: SqlState) -> None:
         step.record(skipped="no working query", chat_requests=0, total_chat_requests=state.chat_requests)
 
 
-async def sql_answer(ctx: SqlContext, question: str, user_id: str) -> SqlState:
+async def query_data(
+    ctx: SqlContext, question: str, user_id: str, document_context: str | None = None, partial: bool = False
+) -> SqlState:
     state = SqlState(question=question, user_id=user_id)
     ctx.state = state
     await link_schema(ctx, state)
     if state.link is None:
+        return state
+    await plan_and_run(ctx, state, state.link, document_context, partial)
+    if state.declined is None:
+        state.extra = build_extra(state)
+    return state
+
+
+async def sql_answer(ctx: SqlContext, question: str, user_id: str) -> SqlState:
+    state = await query_data(ctx, question, user_id)
+    if state.link is None:
         await ctx.emit_token(NO_TABLES_MESSAGE)
         return state
-    await plan_and_run(ctx, state, state.link)
     if state.declined is not None:
         await answer_declined(ctx, state, state.declined)
         return state
-    state.extra = build_extra(state)
     if state.result is None or state.extra is None:
         await answer_with_failure(ctx, state)
         return state

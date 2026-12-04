@@ -2,11 +2,11 @@ import io
 from pathlib import Path
 
 import docx
+import pandas as pd
+import pymupdf
 from docx.shared import Inches
 from pptx import Presentation
 from pptx.util import Inches as SlideInches
-import pandas as pd
-import pymupdf
 
 PDF_TITLE = "Quarterly Report"
 PDF_BODY_LINES: tuple[str, ...] = (

@@ -11,7 +11,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.agents.rag import NO_ANSWER_MESSAGE, RagContext, RagDependencies, rag_answer
-from app.api.dependencies import get_chat_gateway, get_retrieval_service
+from app.api.dependencies import (
+    get_chat_gateway,
+    get_retrieval_service,
+    get_structured_gateway,
+)
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.db.migrations import upgrade_database
@@ -27,6 +31,7 @@ from app.services.retrieval import (
     sanitize_fts_query,
 )
 from tests.conftest import build_test_settings
+from tests.llm_fakes import UnexpectedStructuredCall
 
 DIMENSION = 4
 USER_A = "user-a"
@@ -362,6 +367,7 @@ def api(rag_settings: Settings) -> Iterator[ApiHarness]:
     gateway = ScriptedAnswerGateway()
     app = create_app(rag_settings)
     app.dependency_overrides[get_chat_gateway] = lambda: gateway
+    app.dependency_overrides[get_structured_gateway] = UnexpectedStructuredCall
     try:
         with TestClient(app) as client:
             app.dependency_overrides[get_retrieval_service] = lambda: RetrievalService(
@@ -387,7 +393,7 @@ def test_chat_with_rag_saves_citations_and_streams_trace_events(api: ApiHarness)
 
     response = api.client.post(
         f"/threads/{thread_id}/chat",
-        json={"content": "How fast are refunds?", "retrieval": "rag", "document_ids": ["doc-a"]},
+        json={"content": "How fast are refunds?", "mode": "documents", "document_ids": ["doc-a"]},
         headers=api.alice,
     )
 
@@ -409,7 +415,7 @@ def test_chat_rejects_documents_outside_the_users_scope(api: ApiHarness) -> None
 
     response = api.client.post(
         f"/threads/{thread_id}/chat",
-        json={"content": "hi", "retrieval": "rag", "document_ids": ["doc-b"]},
+        json={"content": "hi", "mode": "documents", "document_ids": ["doc-b"]},
         headers=api.alice,
     )
 

@@ -10,6 +10,7 @@ import structlog
 from app.llm.circuit_breaker import CircuitBreakerRegistry
 from app.llm.errors import LLMStreamInterrupted, ModelFailure, RetryableModelError
 from app.llm.responses import raise_for_embedded_error
+from app.llm.telemetry import CallMeter, report_call
 from app.llm.types import LLMResult, MonotonicClock
 
 logger = structlog.get_logger(__name__)
@@ -98,7 +99,7 @@ async def read_until_first_delta(
     return None
 
 
-OpenStreamFunction = Callable[[], Awaitable[tuple[OpenedStream, int]]]
+OpenStreamFunction = Callable[[CallMeter], Awaitable[tuple[OpenedStream, int]]]
 
 
 class LLMStream:
@@ -107,11 +108,27 @@ class LLMStream:
         open_stream: OpenStreamFunction,
         breakers: CircuitBreakerRegistry,
         clock: MonotonicClock = time.perf_counter,
+        tier: str = "answer",
     ) -> None:
         self._open_stream = open_stream
         self._breakers = breakers
         self._clock = clock
+        self._tier = tier
         self.result: LLMResult | None = None
+
+    async def _report(
+        self, meter: CallMeter, started: float, progress: StreamProgress | None, error: BaseException | None
+    ) -> None:
+        record = meter.build_record(
+            "stream",
+            self._tier,
+            round((self._clock() - started) * 1000),
+            final_model=None if progress is None else progress.model,
+            prompt_tokens=None if progress is None else progress.prompt_tokens,
+            completion_tokens=None if progress is None else progress.completion_tokens,
+            error=error,
+        )
+        await report_call(record)
 
     def __aiter__(self) -> AsyncIterator[str]:
         return self._iterate()
@@ -144,15 +161,25 @@ class LLMStream:
 
     async def _iterate(self) -> AsyncIterator[str]:
         started = self._clock()
-        opened, attempts = await self._open_stream()
+        meter = CallMeter()
+        try:
+            opened, attempts = await self._open_stream(meter)
+        except BaseException as error:
+            await self._report(meter, started, None, error)
+            raise
         parts = [opened.first_delta]
+        failure: BaseException | None = None
         try:
             yield opened.first_delta
             async for delta in self._remaining_deltas(opened, parts):
                 parts.append(delta)
                 yield delta
+        except BaseException as error:
+            failure = error
+            raise
         finally:
             await opened.response.aclose()
+            await self._report(meter, started, opened.progress, failure)
         progress = opened.progress
         self.result = LLMResult(
             text="".join(parts),

@@ -2,21 +2,23 @@ import asyncio
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 import structlog
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.events import (
     EventQueue,
     RunContext,
+    RunStatus,
     TraceEventWriter,
     encode_sse,
     next_trace_seq,
 )
-from app.agents.rag import RagContext, RagDependencies, StreamingGateway, rag_answer
-from app.agents.sql import SqlContext, SqlDependencies, sql_answer
+from app.agents.graph.builder import ChatGraph, run_turn
+from app.agents.graph.runtime import ChatMode, GraphContext, GraphDependencies
 from app.core.config import Settings
 from app.llm.errors import (
     AllModelsFailed,
@@ -26,17 +28,16 @@ from app.llm.errors import (
     QuotaExceeded,
     RateLimitWaitExceeded,
 )
-from app.llm.types import ChatMessage, MessageRole, Tier
+from app.llm.quota import QuotaStatus
+from app.llm.telemetry import recording_calls
+from app.llm.types import ChatMessage, to_message_role
 from app.models import Message
 
 logger = structlog.get_logger(__name__)
 
-ANSWER_TIER: Tier = "answer"
 
-SYSTEM_PROMPT = (
-    "You are Megabot, a helpful assistant. Answer clearly and concisely. "
-    "Use Markdown for structure and fenced code blocks with a language tag for code."
-)
+class QuotaReader(Protocol):
+    async def status(self) -> QuotaStatus: ...
 
 
 class ChatFailure(BaseModel):
@@ -46,59 +47,36 @@ class ChatFailure(BaseModel):
 
 
 @dataclass(frozen=True)
-class RagTurn:
-    deps: RagDependencies
-    query: str
-    user_id: str
-    document_ids: list[str] | None
-    history: list[ChatMessage]
-
-
-@dataclass(frozen=True)
-class SqlTurn:
-    deps: SqlDependencies
+class TurnRequest:
     question: str
     user_id: str
+    mode: ChatMode
     history: list[ChatMessage]
+    document_ids: list[str] | None = None
 
 
 @dataclass(frozen=True)
 class ChatTurn:
     context: RunContext
-    gateway: StreamingGateway
     session_factory: async_sessionmaker[AsyncSession]
-    prompt: list[ChatMessage]
-    rag: RagTurn | None = None
-    rag_context: list[RagContext] | None = None
-    sql: SqlTurn | None = None
-    sql_context: list[SqlContext] | None = None
+    graph: ChatGraph
+    graph_context: GraphContext
+    request: TurnRequest
+    quota: QuotaReader | None = None
+
+    def parts(self) -> list[str]:
+        return self.graph_context.output.parts
 
     def citations(self) -> list[dict[str, Any]]:
-        if not self.rag_context:
-            return []
-        return [citation.model_dump(mode="json") for citation in self.rag_context[0].citations()]
+        return [citation.model_dump(mode="json") for citation in self.graph_context.output.citations]
 
     def extra(self) -> dict[str, Any] | None:
-        if not self.sql_context:
-            return None
-        extra = self.sql_context[0].extra()
+        extra = self.graph_context.output.extra
         return None if extra is None else extra.model_dump(mode="json")
 
 
-def chat_role(role: str) -> MessageRole:
-    if role == "user":
-        return "user"
-    if role == "assistant":
-        return "assistant"
-    return "system"
-
-
 def history_messages(history: Sequence[Message]) -> list[ChatMessage]:
-    return [{"role": chat_role(message.role), "content": message.content} for message in history]
-
-
-def build_prompt(history: Sequence[Message]) -> list[ChatMessage]:
-    return [{"role": "system", "content": SYSTEM_PROMPT}, *history_messages(history)]
+    return [{"role": to_message_role(message.role), "content": message.content} for message in history]
 
 
 def describe_failure(error: BaseException) -> ChatFailure:
@@ -127,43 +105,9 @@ def describe_failure(error: BaseException) -> ChatFailure:
     return ChatFailure(code="internal_error", message="Something went wrong while answering.")
 
 
-async def close_iterator(iterator: AsyncIterator[str]) -> None:
-    aclose = getattr(iterator, "aclose", None)
-    if aclose is not None:
-        await aclose()
-
-
-async def stream_reply(turn: ChatTurn, parts: list[str]) -> None:
-    deltas = aiter(turn.gateway.chat_stream(turn.prompt, ANSWER_TIER))
-    try:
-        async for delta in deltas:
-            parts.append(delta)
-            await turn.context.emit("token", {"text": delta})
-    finally:
-        await close_iterator(deltas)
-
-
-async def answer_with_documents(turn: ChatTurn, rag: RagTurn, parts: list[str]) -> None:
-    context = RagContext(run=turn.context, deps=rag.deps, history=rag.history, parts=parts)
-    if turn.rag_context is not None:
-        turn.rag_context.append(context)
-    await rag_answer(context, rag.query, rag.user_id, rag.document_ids)
-
-
-async def answer_with_data(turn: ChatTurn, sql: SqlTurn, parts: list[str]) -> None:
-    context = SqlContext(run=turn.context, deps=sql.deps, history=sql.history, parts=parts)
-    if turn.sql_context is not None:
-        turn.sql_context.append(context)
-    await sql_answer(context, sql.question, sql.user_id)
-
-
-async def answer(turn: ChatTurn, parts: list[str]) -> None:
-    if turn.sql is not None:
-        await answer_with_data(turn, turn.sql, parts)
-    elif turn.rag is not None:
-        await answer_with_documents(turn, turn.rag, parts)
-    else:
-        await stream_reply(turn, parts)
+async def answer(turn: ChatTurn) -> None:
+    request = turn.request
+    await run_turn(turn.graph, turn.graph_context, request.question, turn.context.thread_id, request.user_id, request.mode)
 
 
 async def save_reply(turn: ChatTurn, parts: list[str]) -> None:
@@ -185,35 +129,56 @@ async def save_reply(turn: ChatTurn, parts: list[str]) -> None:
     await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations, "extra": extra})
 
 
+async def quota_remaining(quota: QuotaReader | None) -> int | None:
+    if quota is None:
+        return None
+    try:
+        status = await quota.status()
+    except (SQLAlchemyError, OSError):
+        logger.warning("run_summary_quota_unavailable", exc_info=True)
+        return None
+    return status.remaining
+
+
+async def emit_summary(turn: ChatTurn, status: RunStatus) -> None:
+    remaining = await quota_remaining(turn.quota)
+    await turn.context.emit_run_summary(turn.graph_context.output.route, status, remaining)
+
+
 async def finish_cancelled_turn(turn: ChatTurn, parts: list[str]) -> None:
     try:
         await save_reply(turn, parts)
+        await emit_summary(turn, "cancelled")
         await turn.context.emit("done", {})
     except Exception:
         logger.exception("chat_cancel_cleanup_failed", thread_id=turn.context.thread_id)
 
 
-async def report_failure(turn: ChatTurn, parts: list[str], error: Exception) -> None:
-    failure = describe_failure(error)
-    if failure.code == "internal_error":
-        logger.exception("chat_turn_failed", thread_id=turn.context.thread_id)
-    else:
-        logger.warning("chat_turn_failed", thread_id=turn.context.thread_id, code=failure.code)
+async def report_failure(turn: ChatTurn, parts: list[str], failure: ChatFailure) -> None:
     await save_reply(turn, parts)
     await turn.context.emit("error", failure.model_dump(mode="json", exclude_none=True))
 
 
 async def run_chat_turn(turn: ChatTurn) -> None:
-    parts: list[str] = []
-    try:
-        await answer(turn, parts)
-    except asyncio.CancelledError:
-        await finish_cancelled_turn(turn, parts)
-        raise
-    except Exception as error:
-        await report_failure(turn, parts, error)
-    else:
-        await save_reply(turn, parts)
+    parts = turn.parts()
+    status: RunStatus = "ok"
+    with recording_calls(turn.context):
+        try:
+            await answer(turn)
+        except asyncio.CancelledError:
+            await finish_cancelled_turn(turn, parts)
+            raise
+        except Exception as error:
+            failure = describe_failure(error)
+            if failure.code == "internal_error":
+                logger.exception("chat_turn_failed", thread_id=turn.context.thread_id)
+            else:
+                logger.warning("chat_turn_failed", thread_id=turn.context.thread_id, code=failure.code)
+            status = "error"
+            await report_failure(turn, parts, failure)
+        else:
+            await save_reply(turn, parts)
+    await emit_summary(turn, status)
     await turn.context.emit("done", {})
 
 
@@ -265,14 +230,14 @@ async def execute_run(turn: ChatTurn, active_runs: ActiveRuns) -> None:
 async def launch_chat_run(
     thread_id: str,
     user_message_id: str,
-    prompt: list[ChatMessage],
-    gateway: StreamingGateway,
-    session_factory: async_sessionmaker[AsyncSession],
+    request: TurnRequest,
+    graph: ChatGraph,
+    deps: GraphDependencies,
     settings: Settings,
     active_runs: ActiveRuns,
-    rag: RagTurn | None = None,
-    sql: SqlTurn | None = None,
+    quota: QuotaReader | None = None,
 ) -> LaunchedRun:
+    session_factory = deps.session_factory
     queue: EventQueue = asyncio.Queue()
     context = RunContext(
         thread_id=thread_id,
@@ -281,7 +246,8 @@ async def launch_chat_run(
         writer=TraceEventWriter(session_factory, settings.trace_flush_interval_seconds),
         queue=queue,
     )
-    turn = ChatTurn(context, gateway, session_factory, prompt, rag, [], sql, [])
+    graph_context = GraphContext(run=context, deps=deps, history=request.history, document_ids=request.document_ids)
+    turn = ChatTurn(context, session_factory, graph, graph_context, request, quota)
     task = asyncio.create_task(execute_run(turn, active_runs))
     active_runs.track(task)
     return LaunchedRun(queue, task)

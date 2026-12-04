@@ -9,7 +9,7 @@ const STATE_TEXT: Record<HealthState, string> = {
 }
 
 const DOT_COLOR: Record<HealthState, string> = {
-  ok: 'bg-emerald-500',
+  ok: 'bg-green',
   error: 'bg-destructive',
   loading: 'bg-muted-foreground/40',
 }

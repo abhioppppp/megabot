@@ -1,11 +1,14 @@
-from fastapi import APIRouter, HTTPException, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
-from app.agents.rag import RagDependencies
-from app.agents.sql import SqlDependencies
+from app.agents.graph.runtime import GraphDependencies
 from app.api.dependencies import (
     ActiveRunsDependency,
     ChatGatewayDependency,
+    ChatGraphDependency,
+    CheckpointerDependency,
     CurrentUser,
     LLMServicesDependency,
     RetrievalDependency,
@@ -13,6 +16,8 @@ from app.api.dependencies import (
     SessionFactoryDependency,
     SettingsDependency,
     SqlPlannerDependency,
+    StructuredGatewayDependency,
+    ToolRegistryDependency,
 )
 from app.models import Message, Thread
 from app.schemas.threads import (
@@ -22,8 +27,13 @@ from app.schemas.threads import (
     ThreadListResponse,
     ThreadResponse,
 )
-from app.core.config import Settings
-from app.services.chat import RagTurn, SqlTurn, build_prompt, history_messages, launch_chat_run, stream_run_events
+from app.schemas.traces import TraceListResponse
+from app.services.chat import (
+    TurnRequest,
+    history_messages,
+    launch_chat_run,
+    stream_run_events,
+)
 from app.services.documents import missing_document_ids
 from app.services.threads import (
     add_user_message,
@@ -35,6 +45,12 @@ from app.services.threads import (
     recent_messages,
     to_message_response,
     to_thread_response,
+)
+from app.services.traces import (
+    find_thread_message,
+    load_run_events,
+    run_id_for,
+    to_stored_event,
 )
 
 router = APIRouter(prefix="/threads", tags=["threads"])
@@ -60,40 +76,27 @@ def invalid_document_scope(missing: list[str]) -> HTTPException:
 
 
 async def require_document_scope(session: SessionDependency, user_id: str, request: ChatRequest) -> None:
-    if request.retrieval != "rag" or request.document_ids is None:
+    if request.mode != "documents" or request.document_ids is None:
         return
     missing = await missing_document_ids(session, user_id, request.document_ids)
     if missing:
         raise invalid_document_scope(missing)
 
 
-def rag_turn_for(
-    request: ChatRequest,
-    user_id: str,
-    history: list[Message],
-    deps: RagDependencies,
-) -> RagTurn | None:
-    if request.retrieval != "rag":
+def scoped_document_ids(request: ChatRequest) -> list[str] | None:
+    if request.mode != "documents" or request.document_ids is None:
         return None
-    return RagTurn(
-        deps=deps,
-        query=request.content,
+    return list(dict.fromkeys(request.document_ids))
+
+
+def turn_request(request: ChatRequest, user_id: str, history: list[Message]) -> TurnRequest:
+    return TurnRequest(
+        question=request.content,
         user_id=user_id,
-        document_ids=None if request.document_ids is None else list(dict.fromkeys(request.document_ids)),
+        mode=request.mode,
         history=history_messages(history[:-1]),
+        document_ids=scoped_document_ids(request),
     )
-
-
-def sql_turn_for(request: ChatRequest, user_id: str, history: list[Message], deps: SqlDependencies) -> SqlTurn | None:
-    if request.retrieval != "sql":
-        return None
-    return SqlTurn(deps=deps, question=request.content, user_id=user_id, history=history_messages(history[:-1]))
-
-
-def rag_dependencies(
-    retrieval: RetrievalDependency, gateway: ChatGatewayDependency, llm: LLMServicesDependency, settings: Settings
-) -> RagDependencies:
-    return RagDependencies(retrieval=retrieval, gateway=gateway, settings=settings, structured=llm.gateway)
 
 
 async def require_thread(session: SessionDependency, user_id: str, thread_id: str) -> Thread:
@@ -122,11 +125,13 @@ async def remove_thread(
     user: CurrentUser,
     session: SessionDependency,
     active_runs: ActiveRunsDependency,
+    checkpointer: CheckpointerDependency,
 ) -> Response:
     await require_thread(session, user.id, thread_id)
     if active_runs.is_running(thread_id):
         raise thread_busy()
     await delete_thread(session, user.id, thread_id)
+    await checkpointer.adelete_thread(thread_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -137,6 +142,22 @@ async def read_messages(
     await require_thread(session, user.id, thread_id)
     messages = await list_messages(session, user.id, thread_id)
     return MessageListResponse(messages=[to_message_response(message) for message in messages])
+
+
+@router.get("/{thread_id}/traces", response_model=TraceListResponse)
+async def read_traces(
+    thread_id: str,
+    message_id: Annotated[str, Query(min_length=1, max_length=64)],
+    user: CurrentUser,
+    session: SessionDependency,
+) -> TraceListResponse:
+    await require_thread(session, user.id, thread_id)
+    message = await find_thread_message(session, user.id, thread_id, message_id)
+    run_id = None if message is None else await run_id_for(session, user.id, thread_id, message)
+    if run_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
+    events = await load_run_events(session, thread_id, run_id)
+    return TraceListResponse(run_id=run_id, message_id=message_id, events=[to_stored_event(event) for event in events])
 
 
 @router.post(
@@ -154,8 +175,11 @@ async def chat(
     gateway: ChatGatewayDependency,
     active_runs: ActiveRunsDependency,
     retrieval: RetrievalDependency,
-    llm: LLMServicesDependency,
+    structured: StructuredGatewayDependency,
     planner: SqlPlannerDependency,
+    registry: ToolRegistryDependency,
+    graph: ChatGraphDependency,
+    llm: LLMServicesDependency,
 ) -> StreamingResponse:
     thread = await require_thread(session, user.id, thread_id)
     await require_document_scope(session, user.id, request)
@@ -169,18 +193,24 @@ async def chat(
     try:
         user_message = await add_user_message(session, thread, request.content)
         history = await recent_messages(session, user.id, thread_id, settings.chat_history_messages)
+        deps = GraphDependencies(
+            gateway=gateway,
+            structured=structured,
+            sql_planner=planner,
+            retrieval=retrieval,
+            session_factory=session_factory,
+            settings=settings,
+            registry=registry,
+        )
         run = await launch_chat_run(
             thread_id=thread_id,
             user_message_id=user_message.id,
-            prompt=build_prompt(history),
-            gateway=gateway,
-            session_factory=session_factory,
+            request=turn_request(request, user.id, history),
+            graph=graph,
+            deps=deps,
             settings=settings,
             active_runs=active_runs,
-            rag=rag_turn_for(request, user.id, history, rag_dependencies(retrieval, gateway, llm, settings)),
-            sql=sql_turn_for(
-                request, user.id, history, SqlDependencies(planner, gateway, session_factory, settings)
-            ),
+            quota=llm.quota,
         )
     except BaseException:
         active_runs.release(thread_id)

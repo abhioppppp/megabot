@@ -11,19 +11,19 @@ from app.ingestion.parsers.pdf import clean_line_text
 from app.ingestion.parsing import parse_file_to_disk
 from tests.ingestion_files import (
     OCR_PHRASE,
-    RESUME_FOOTER,
     PDF_SECOND_PAGE_TEXT,
     PDF_TITLE,
+    RESUME_FOOTER,
+    text_image_png,
+    tiny_png,
     write_csv,
     write_docx,
-    write_text_pdf,
-    tiny_png,
-    text_image_png,
     write_picture_docx,
     write_picture_pptx,
-    write_two_page_report,
     write_scanned_pdf,
     write_styled_pdf,
+    write_text_pdf,
+    write_two_page_report,
     write_two_sheet_xlsx,
 )
 

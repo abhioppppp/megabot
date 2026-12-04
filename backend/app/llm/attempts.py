@@ -3,7 +3,12 @@ import random
 from collections.abc import Awaitable, Callable, Sequence
 
 import structlog
-from tenacity import AsyncRetrying, RetryCallState, retry_if_exception_type, stop_after_attempt
+from tenacity import (
+    AsyncRetrying,
+    RetryCallState,
+    retry_if_exception_type,
+    stop_after_attempt,
+)
 from tenacity.stop import stop_base
 
 from app.llm.circuit_breaker import CircuitBreakerRegistry
@@ -18,6 +23,7 @@ from app.llm.errors import (
     RetryableModelError,
 )
 from app.llm.quota import QuotaController
+from app.llm.telemetry import CallMeter
 from app.llm.types import SleepFunction
 
 BASE_BACKOFF_SECONDS = 1.0
@@ -131,6 +137,7 @@ class FallbackRunner:
         model: str,
         budget: AttemptBudget,
         send: Callable[[str], Awaitable[ResultType]],
+        meter: CallMeter | None,
     ) -> ResultType:
         breaker = self._breakers.for_model(model)
         if not breaker.allows_request():
@@ -139,6 +146,8 @@ class FallbackRunner:
         try:
             budget.take()
             await self._quota.acquire()
+            if meter is not None:
+                meter.record_request(model)
             result = await send(model)
         except RetryableModelError as error:
             breaker.record_failure()
@@ -164,16 +173,18 @@ class FallbackRunner:
         model: str,
         budget: AttemptBudget,
         send: Callable[[str], Awaitable[ResultType]],
+        meter: CallMeter | None,
     ) -> ResultType:
         async for attempt in self._retrying(budget):
             with attempt:
-                return await self._attempt_once(model, budget, send)
+                return await self._attempt_once(model, budget, send, meter)
         raise AssertionError("tenacity ended without a result or an error")
 
     async def run[ResultType](
         self,
         models: Sequence[str],
         send: Callable[[str], Awaitable[ResultType]],
+        meter: CallMeter | None = None,
     ) -> tuple[ResultType, int]:
         if not models:
             raise LLMConfigurationError("No models are configured for this call")
@@ -184,7 +195,7 @@ class FallbackRunner:
                 failures.append(FailedAttempt(model, "attempt budget for this call is used up"))
                 break
             try:
-                result = await self._run_model(model, budget, send)
+                result = await self._run_model(model, budget, send, meter)
             except ModelFailure as failure:
                 failures.append(FailedAttempt(model, failure.reason, isinstance(failure, InputRejected)))
                 continue
