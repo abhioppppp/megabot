@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from app.ingestion.parsed import ParseError, ParsedDocument, TextBlock
+from app.ingestion.parsed import ParsedDocument, ParseError, TextBlock
 
 TEXT_ENCODINGS: tuple[str, ...] = ("utf-8-sig", "cp1252", "latin-1")
 MARKDOWN_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")

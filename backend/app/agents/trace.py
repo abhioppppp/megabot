@@ -6,8 +6,9 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field
 
 from app.agents.events import EventType
+from app.agents.trace_context import current_node, inside_node
 
-TraceStatus = Literal["start", "end"]
+TraceStatus = Literal["start", "end", "skipped"]
 
 
 class TraceEvent(BaseModel):
@@ -15,6 +16,8 @@ class TraceEvent(BaseModel):
     status: TraceStatus
     data: dict[str, Any] = Field(default_factory=dict)
     duration_ms: int | None = None
+    parent_node: str | None = None
+    run_id: str | None = None
 
 
 class TraceEmitter(Protocol):
@@ -34,17 +37,27 @@ async def emit_trace(emitter: TraceEmitter, event: TraceEvent) -> None:
 
 
 @asynccontextmanager
-async def trace_step(emitter: TraceEmitter, node: str, data: dict[str, Any] | None = None) -> AsyncIterator[TraceStep]:
-    await emit_trace(emitter, TraceEvent(node=node, status="start", data=data or {}))
+async def trace_step(
+    emitter: TraceEmitter, node: str, data: dict[str, Any] | None = None, parent: str | None = None
+) -> AsyncIterator[TraceStep]:
+    parent_node = parent if parent is not None else current_node()
+    await emit_trace(emitter, TraceEvent(node=node, status="start", data=data or {}, parent_node=parent_node))
     started = time.perf_counter()
     step = TraceStep()
     try:
-        yield step
+        with inside_node(node):
+            yield step
     except BaseException as error:
         step.record(error=f"{type(error).__name__}: {error}")
-        await emit_trace(emitter, TraceEvent(node=node, status="end", data=step.data, duration_ms=elapsed_ms(started)))
+        await emit_trace(
+            emitter,
+            TraceEvent(node=node, status="end", data=step.data, duration_ms=elapsed_ms(started), parent_node=parent_node),
+        )
         raise
-    await emit_trace(emitter, TraceEvent(node=node, status="end", data=step.data, duration_ms=elapsed_ms(started)))
+    await emit_trace(
+        emitter,
+        TraceEvent(node=node, status="end", data=step.data, duration_ms=elapsed_ms(started), parent_node=parent_node),
+    )
 
 
 def elapsed_ms(started: float) -> int:

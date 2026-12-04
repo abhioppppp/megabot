@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
-from app.llm.types import ChatMessage, EmbeddingResult, LLMResult, StructuredResult, Tier
+from app.llm.types import (
+    ChatMessage,
+    EmbeddingResult,
+    LLMResult,
+    StructuredResult,
+    Tier,
+)
 
 FAKE_EMBEDDING_MODEL = "test/embedding-model:free"
 

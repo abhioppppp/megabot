@@ -1,4 +1,4 @@
-import { MessageSquare, Plus, Trash2 } from 'lucide-react'
+import { MessageSquare, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 
@@ -26,22 +26,24 @@ interface ThreadItemProps {
   thread: Thread
   canDelete: boolean
   onDelete: (thread: Thread) => void
+  onNavigate?: () => void
 }
 
-function ThreadItem({ thread, canDelete, onDelete }: ThreadItemProps) {
+function ThreadItem({ thread, canDelete, onDelete, onNavigate }: ThreadItemProps) {
   return (
     <li className="group relative">
       <NavLink
         to={`/c/${thread.id}`}
         title={thread.title}
+        onClick={onNavigate}
         className={({ isActive }) =>
           cn(
-            'flex items-center gap-2 rounded-md px-3 py-2 pr-9 text-sm text-sidebar-foreground hover:bg-sidebar-accent',
-            isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+            'flex items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 pr-9 text-sm text-sidebar-foreground hover:bg-sidebar-accent',
+            isActive && 'border-glass-border bg-sidebar-accent font-medium text-sidebar-accent-foreground',
           )
         }
       >
-        <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
+        <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 truncate">{thread.title}</span>
       </NavLink>
       {canDelete && (
@@ -91,7 +93,12 @@ function DeleteThreadDialog({ thread, isDeleting, errorMessage, onCancel, onConf
   )
 }
 
-function ThreadListBody({ onDelete }: { onDelete: (thread: Thread) => void }) {
+interface ThreadListBodyProps {
+  onDelete: (thread: Thread) => void
+  onNavigate?: () => void
+}
+
+function ThreadListBody({ onDelete, onNavigate }: ThreadListBodyProps) {
   const { data: threads, isPending, isError } = useThreads()
   const streamingThreadId = useStreamingThreadId()
 
@@ -105,20 +112,21 @@ function ThreadListBody({ onDelete }: { onDelete: (thread: Thread) => void }) {
     return <p className="px-3 py-2 text-sm text-muted-foreground">No chats yet.</p>
   }
   return (
-    <ul className="grid gap-0.5">
+    <ul className="flex flex-col gap-0.5">
       {threads.map((thread) => (
         <ThreadItem
           key={thread.id}
           thread={thread}
           canDelete={thread.id !== streamingThreadId}
           onDelete={onDelete}
+          onNavigate={onNavigate}
         />
       ))}
     </ul>
   )
 }
 
-export function ThreadList() {
+export function ThreadList({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
   const activeThreadId = useMatch('/c/:threadId')?.params.threadId
   const deleteMutation = useDeleteThread()
@@ -145,13 +153,12 @@ export function ThreadList() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Button variant="outline" className="justify-start" onClick={() => navigate('/')}>
-        <Plus />
-        New chat
-      </Button>
+    <section aria-labelledby="sidebar-chats" className="flex min-h-0 flex-1 flex-col gap-1">
+      <h2 id="sidebar-chats" className="px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        Chats
+      </h2>
       <nav className="-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1" aria-label="Chats">
-        <ThreadListBody onDelete={openDeleteDialog} />
+        <ThreadListBody onDelete={openDeleteDialog} onNavigate={onNavigate} />
       </nav>
       <DeleteThreadDialog
         thread={pendingDelete}
@@ -160,6 +167,6 @@ export function ThreadList() {
         onCancel={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
       />
-    </div>
+    </section>
   )
 }

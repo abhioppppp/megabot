@@ -8,6 +8,14 @@ Tier = Literal["router", "answer"]
 
 MessageRole = Literal["system", "user", "assistant"]
 
+
+def to_message_role(role: str) -> MessageRole:
+    if role == "user":
+        return "user"
+    if role == "assistant":
+        return "assistant"
+    return "system"
+
 SleepFunction = Callable[[float], Awaitable[None]]
 MonotonicClock = Callable[[], float]
 

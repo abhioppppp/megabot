@@ -6,7 +6,12 @@ from pathlib import Path
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from app.ingestion.parsed import ParsedDocument, TableRef, TextBlock, load_parsed_document
+from app.ingestion.parsed import (
+    ParsedDocument,
+    TableRef,
+    TextBlock,
+    load_parsed_document,
+)
 
 HEADING_SEPARATOR = " > "
 TABLE_CELL_SEPARATOR = "; "

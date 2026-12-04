@@ -6,9 +6,9 @@ import { formatConfidence } from '@/features/documents/format'
 import { cn } from '@/lib/utils'
 
 const TYPE_STYLES: Record<Exclude<DetectedType, 'unknown'>, string> = {
-  structured: 'bg-violet-500/10 text-violet-700',
-  unstructured: 'bg-amber-500/10 text-amber-700',
-  hybrid: 'bg-teal-500/10 text-teal-700',
+  structured: 'bg-route-data/15 text-route-data',
+  unstructured: 'bg-route-documents/15 text-route-documents',
+  hybrid: 'bg-violet/15 text-violet-soft',
 }
 
 const STORE_LABELS: Record<Exclude<DocumentStore, 'none'>, string> = {

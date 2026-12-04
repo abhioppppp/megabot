@@ -36,7 +36,7 @@ export function CitationChip({ n }: { n: number }) {
             type="button"
             onClick={() => context.openSource(citation)}
             aria-label={`Source ${n}: ${sourceLabel(citation)}`}
-            className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary/10 px-1 align-super text-[0.65rem] leading-none font-semibold text-primary hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-violet/10 px-1 align-super text-[0.65rem] leading-none font-semibold text-violet-soft hover:bg-violet/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           />
         }
       >
@@ -66,7 +66,7 @@ export function SourcesList({ citations, openSource }: CitationContextValue) {
               onClick={() => openSource(citation)}
               className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
             >
-              <span className="mt-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary/10 px-1 text-[0.65rem] font-semibold text-primary">
+              <span className="mt-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-violet/10 px-1 text-[0.65rem] font-semibold text-violet-soft">
                 {citation.n}
               </span>
               <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

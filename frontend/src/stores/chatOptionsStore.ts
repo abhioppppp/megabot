@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type ChatMode = 'chat' | 'documents' | 'data'
+export type ChatMode = 'auto' | 'chat' | 'documents' | 'data' | 'tools'
 
 interface ChatOptionsState {
   mode: ChatMode
@@ -16,27 +16,35 @@ interface PersistedOptions {
   scopedDocumentIds: string[]
 }
 
-const CHAT_MODES: readonly ChatMode[] = ['chat', 'documents', 'data']
+const CHAT_MODES: readonly ChatMode[] = ['auto', 'chat', 'documents', 'data', 'tools']
+const AUTO_DEFAULT_VERSION = 2
 
 function isChatMode(value: unknown): value is ChatMode {
   return typeof value === 'string' && (CHAT_MODES as readonly string[]).includes(value)
 }
 
-export function migrateChatOptions(persisted: unknown): PersistedOptions {
+function legacyMode(stored: Record<string, unknown>): ChatMode {
+  if (isChatMode(stored.mode) && stored.mode !== 'chat') {
+    return stored.mode
+  }
+  return stored.useDocuments === true ? 'documents' : 'auto'
+}
+
+export function migrateChatOptions(persisted: unknown, version: number): PersistedOptions {
   const stored = (persisted ?? {}) as Record<string, unknown>
   const scoped = Array.isArray(stored.scopedDocumentIds)
     ? stored.scopedDocumentIds.filter((id): id is string => typeof id === 'string')
     : []
-  if (isChatMode(stored.mode)) {
+  if (version >= AUTO_DEFAULT_VERSION && isChatMode(stored.mode)) {
     return { mode: stored.mode, scopedDocumentIds: scoped }
   }
-  return { mode: stored.useDocuments === true ? 'documents' : 'chat', scopedDocumentIds: scoped }
+  return { mode: legacyMode(stored), scopedDocumentIds: scoped }
 }
 
 export const useChatOptionsStore = create<ChatOptionsState>()(
   persist(
     (set) => ({
-      mode: 'chat',
+      mode: 'auto',
       scopedDocumentIds: [],
       setMode: (mode) => set({ mode }),
       toggleScopedDocument: (documentId) =>
@@ -49,7 +57,7 @@ export const useChatOptionsStore = create<ChatOptionsState>()(
     }),
     {
       name: 'megabot-chat-options',
-      version: 1,
+      version: AUTO_DEFAULT_VERSION,
       migrate: migrateChatOptions,
       partialize: (state): PersistedOptions => ({ mode: state.mode, scopedDocumentIds: state.scopedDocumentIds }),
     },

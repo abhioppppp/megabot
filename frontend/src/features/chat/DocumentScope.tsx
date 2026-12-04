@@ -1,11 +1,12 @@
-import { Check, ChevronDown, Database, FileSearch, MessageSquare } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ModeSwitch } from '@/features/chat/ModeSwitch'
 import { useSearchableDocuments } from '@/features/chat/retrievalOptions'
 import type { DocumentItem } from '@/features/documents/documentsApi'
 import { cn } from '@/lib/utils'
-import { useChatOptionsStore, type ChatMode } from '@/stores/chatOptionsStore'
+import { useChatOptionsStore } from '@/stores/chatOptionsStore'
 
 function scopeLabel(selected: DocumentItem[]): string {
   const [first] = selected
@@ -64,7 +65,7 @@ function ScopeSelector({ disabled }: { disabled: boolean }) {
           className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-muted"
         >
           All documents
-          {selected.length === 0 && <Check className="size-4 text-primary" />}
+          {selected.length === 0 && <Check className="size-4 text-violet-soft" />}
         </button>
         <div className="my-1 h-px bg-border" />
         {available.length === 0 ? (
@@ -83,48 +84,10 @@ function ScopeSelector({ disabled }: { disabled: boolean }) {
   )
 }
 
-const MODE_OPTIONS: readonly { value: ChatMode; label: string; hint: string; icon: typeof MessageSquare }[] = [
-  { value: 'chat', label: 'Chat', hint: 'Answer without your files', icon: MessageSquare },
-  { value: 'documents', label: 'Documents', hint: 'Answer from your documents with citations', icon: FileSearch },
-  { value: 'data', label: 'Data', hint: 'Query your tables with SQL', icon: Database },
-]
-
-function ModeSwitch({ disabled }: { disabled: boolean }) {
-  const { mode, setMode } = useChatOptionsStore(
-    useShallow((state) => ({ mode: state.mode, setMode: state.setMode })),
-  )
-  return (
-    <div role="radiogroup" aria-label="Answer mode" className="inline-flex rounded-md border border-border p-0.5">
-      {MODE_OPTIONS.map((option) => {
-        const Icon = option.icon
-        const selected = mode === option.value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            title={option.hint}
-            disabled={disabled}
-            onClick={() => setMode(option.value)}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium disabled:opacity-50',
-              selected ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <Icon className="size-3.5" />
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 export function ComposerControls({ disabled }: { disabled: boolean }) {
   const mode = useChatOptionsStore((state) => state.mode)
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1.5">
       <ModeSwitch disabled={disabled} />
       {mode === 'documents' && <ScopeSelector disabled={disabled} />}
     </div>

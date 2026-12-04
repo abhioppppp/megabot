@@ -48,7 +48,11 @@ def parse_single_statement(sql: str) -> exp.Expression:
         parsed = sqlglot.parse(sql, read=SQL_DIALECT)
     except SqlglotError as error:
         raise SqlValidationError(f"The SQL could not be parsed: {error}") from error
-    statements = [statement for statement in parsed if statement is not None and not isinstance(statement, exp.Semicolon)]
+    statements = [
+        statement
+        for statement in parsed
+        if isinstance(statement, exp.Expression) and not isinstance(statement, exp.Semicolon)
+    ]
     if len(statements) != 1:
         raise SqlValidationError(f"Exactly one SQL statement is allowed, found {len(statements)}")
     return statements[0]

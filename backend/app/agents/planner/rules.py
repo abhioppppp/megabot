@@ -1,0 +1,120 @@
+import re
+
+from app.agents.planner.catalog import PlannerCatalog
+from app.agents.planner.schema import (
+    PART_ROUTES,
+    DroppedPart,
+    Plan,
+    PlanDecision,
+    PlanPart,
+    PlanRoute,
+)
+from app.agents.tools.registry import ToolArgumentsError, ToolRegistry, UnknownToolError
+
+WORD_PATTERN = re.compile(r"[a-z0-9_']+")
+SMALL_TALK_PATTERN = re.compile(
+    r"^(?:(?:hi|hello|hey|hiya|yo|howdy|greetings|good (?:morning|afternoon|evening|night)|"
+    r"thanks|thank you|thankyou|thx|ty|cheers|ok|okay|cool|great|nice|awesome|bye|goodbye|see you|"
+    r"how are you|how are you doing|what's up|whats up|sup|who are you|what can you do)"
+    r"(?: (?:there|megabot|bot|so much|a lot|again|very much|everyone|all))*)"
+    r"(?: (?:hi|hello|hey|thanks|thank you|megabot))*$"
+)
+AGGREGATE_WORDS = frozenset({"total", "average", "count", "sum", "per"})
+AGGREGATE_PHRASES = ("how many",)
+
+
+def normalize(text: str) -> str:
+    lowered = re.sub(r"[^a-z0-9' ]+", " ", text.lower().replace("’", "'"))
+    return " ".join(lowered.split())
+
+
+def is_small_talk(question: str) -> bool:
+    normalized = normalize(question)
+    return bool(normalized) and SMALL_TALK_PATTERN.match(normalized) is not None
+
+
+def chat_decision(reason: str) -> PlanDecision:
+    return PlanDecision(plan=Plan(route="chat", intent="small talk", reason=reason), source="rules")
+
+
+def pre_route(question: str, catalog: PlannerCatalog) -> PlanDecision | None:
+    if is_small_talk(question):
+        return chat_decision("Greeting or small talk, answered directly without the planner.")
+    if catalog.is_empty:
+        return chat_decision("You have no documents, tables or tools, so the question goes straight to chat.")
+    return None
+
+
+def mentions_aggregate(normalized: str, words: set[str]) -> bool:
+    return bool(words & AGGREGATE_WORDS) or any(phrase in normalized for phrase in AGGREGATE_PHRASES)
+
+
+def mentions_column(normalized: str, words: set[str], column_names: frozenset[str]) -> bool:
+    for column in column_names:
+        if column in words or (" " in column.replace("_", " ") and column.replace("_", " ") in normalized):
+            return True
+    return False
+
+
+def fallback_route(question: str, catalog: PlannerCatalog) -> Plan:
+    normalized = normalize(question)
+    words = set(WORD_PATTERN.findall(normalized))
+    if catalog.has_tables and mentions_aggregate(normalized, words):
+        return Plan(route="sql", intent="data question", reason="Fallback rules: the question asks for an aggregate.")
+    if catalog.has_tables and mentions_column(normalized, words, catalog.column_names):
+        return Plan(route="sql", intent="data question", reason="Fallback rules: the question names a known column.")
+    if catalog.has_documents:
+        return Plan(route="rag", intent="document question", reason="Fallback rules: you have documents to search.")
+    return Plan(route="chat", intent="general question", reason="Fallback rules: nothing to search, answering directly.")
+
+
+def tool_problem(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> str | None:
+    call = plan.tool_call
+    if call is None:
+        return "the plan asked for a tool but gave no tool_call"
+    if call.tool not in catalog.tool_names():
+        return f"there is no tool named {call.tool}"
+    try:
+        registry.validate_call(call.tool, call.args)
+    except (UnknownToolError, ToolArgumentsError) as error:
+        return f"the arguments for {call.tool} are invalid: {error}"
+    return None
+
+
+def part_problem(part: PlanPart, plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> str | None:
+    if part == "documents" and not catalog.has_documents:
+        return "you have no searchable documents"
+    if part == "data" and not catalog.has_tables:
+        return "you have no data tables"
+    if part == "tool":
+        return tool_problem(plan, catalog, registry)
+    return None
+
+
+def collapsed_route(parts: list[PlanPart]) -> PlanRoute:
+    if not parts:
+        return "chat"
+    if len(parts) == 1:
+        return PART_ROUTES[parts[0]]
+    return "hybrid"
+
+
+def sanitize(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> tuple[Plan, list[DroppedPart]]:
+    kept: list[PlanPart] = []
+    dropped: list[DroppedPart] = []
+    for part in plan.parts():
+        problem = part_problem(part, plan, catalog, registry)
+        if problem is None:
+            kept.append(part)
+        else:
+            dropped.append(DroppedPart(part=part, reason=problem))
+    route = collapsed_route(kept)
+    cleaned = plan.model_copy(
+        update={
+            "route": route,
+            "combine": kept if route == "hybrid" else [],
+            "documents_first": plan.documents_first and "documents" in kept and "data" in kept,
+            "tool_call": plan.tool_call if "tool" in kept else None,
+        }
+    )
+    return cleaned, dropped

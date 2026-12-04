@@ -1,0 +1,228 @@
+import json
+from pathlib import Path
+
+import pytest
+import respx
+
+from app.agents.planner.catalog import (
+    CatalogColumn,
+    CatalogDocument,
+    CatalogTableEntry,
+    PlannerCatalog,
+    render_catalog,
+)
+from app.agents.planner.planner import call_planner, decide_plan, planner_instructions
+from app.agents.planner.rules import fallback_route, is_small_talk, pre_route, sanitize
+from app.agents.planner.schema import Plan, ToolCallRequest
+from app.agents.tools.echo import build_default_registry
+from app.agents.tools.registry import ToolRegistry
+from tests.conftest import build_test_settings
+from tests.llm_fakes import CHAT_URL, chat_reply, llm_environment
+
+ROUTER_MODEL = "test/router-a:free"
+
+
+def sales_table() -> CatalogTableEntry:
+    columns = [CatalogColumn("region", "Sales region"), CatalogColumn("unit_price", ""), CatalogColumn("revenue", "")]
+    return CatalogTableEntry("ds_sales", "sales.csv", columns, hidden_columns=0)
+
+
+def full_catalog(registry: ToolRegistry | None = None) -> PlannerCatalog:
+    tools = (registry or build_default_registry()).list_for_planner()
+    return PlannerCatalog(
+        documents=[CatalogDocument("usa.pdf", "prose"), CatalogDocument("sales.csv", "table")],
+        tables=[sales_table()],
+        tools=tools,
+        column_names=frozenset({"region", "unit_price", "revenue"}),
+    )
+
+
+def documents_only() -> PlannerCatalog:
+    return PlannerCatalog(documents=[CatalogDocument("usa.pdf", "prose")])
+
+
+def tables_only() -> PlannerCatalog:
+    return PlannerCatalog(
+        documents=[CatalogDocument("sales.csv", "table")],
+        tables=[sales_table()],
+        column_names=frozenset({"region", "unit_price", "revenue"}),
+    )
+
+
+def plan_json(**values: object) -> str:
+    return json.dumps({"route": "sql", "reason": "Needs the sales table.", **values})
+
+
+async def test_a_valid_plan_needs_one_request(tmp_path: Path) -> None:
+    async with llm_environment(build_test_settings(tmp_path / "data")) as env:
+        with respx.mock:
+            route = respx.post(CHAT_URL).mock(return_value=chat_reply(plan_json(), ROUTER_MODEL))
+
+            decision = await call_planner(env.services.gateway, "Revenue by region?", [], full_catalog(), 6, 4000)
+
+    assert route.call_count == 1
+    assert decision.source == "planner"
+    assert decision.plan.route == "sql"
+    assert decision.chat_requests == 1
+    assert not decision.fallback_used
+
+
+async def test_an_invalid_plan_is_repaired_once(tmp_path: Path) -> None:
+    replies = iter([chat_reply('{"route": "everything"}', ROUTER_MODEL), chat_reply(plan_json(), ROUTER_MODEL)])
+    async with llm_environment(build_test_settings(tmp_path / "data")) as env:
+        with respx.mock:
+            route = respx.post(CHAT_URL).mock(side_effect=lambda request: next(replies))
+
+            decision = await call_planner(env.services.gateway, "Revenue by region?", [], full_catalog(), 6, 4000)
+
+    assert route.call_count == 2
+    assert decision.source == "planner"
+    assert decision.plan.route == "sql"
+    assert decision.chat_requests == 2
+
+
+async def test_an_invalid_plan_twice_uses_the_fallback_router(tmp_path: Path) -> None:
+    async with llm_environment(build_test_settings(tmp_path / "data")) as env:
+        with respx.mock:
+            route = respx.post(CHAT_URL).mock(return_value=chat_reply("I think SQL is best", ROUTER_MODEL))
+
+            decision = await call_planner(env.services.gateway, "What is the total revenue?", [], full_catalog(), 6, 4000)
+
+    assert route.call_count == 2
+    assert decision.source == "fallback"
+    assert decision.fallback_used
+    assert decision.plan.route == "sql"
+    assert decision.planner_error is not None and "not a valid plan" in decision.planner_error
+
+
+def test_sanitize_drops_data_when_there_are_no_tables() -> None:
+    plan = Plan(route="hybrid", combine=["documents", "data"], documents_first=True)
+
+    cleaned, dropped = sanitize(plan, documents_only(), build_default_registry())
+
+    assert cleaned.route == "rag"
+    assert cleaned.combine == []
+    assert not cleaned.documents_first
+    assert [(part.part, part.reason) for part in dropped] == [("data", "you have no data tables")]
+
+
+def test_sanitize_drops_documents_when_there_are_none() -> None:
+    plan = Plan(route="hybrid", combine=["documents", "data"])
+
+    cleaned, dropped = sanitize(plan, tables_only(), build_default_registry())
+
+    assert cleaned.route == "sql"
+    assert [part.part for part in dropped] == ["documents"]
+
+
+def test_sanitize_drops_an_unknown_tool() -> None:
+    plan = Plan(route="tool", tool_call=ToolCallRequest(tool="send_email", args={"to": "x"}))
+
+    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+
+    assert cleaned.route == "chat"
+    assert cleaned.tool_call is None
+    assert dropped[0].part == "tool" and "send_email" in dropped[0].reason
+
+
+def test_sanitize_drops_a_tool_with_bad_arguments_and_keeps_the_other_parts() -> None:
+    plan = Plan(
+        route="hybrid",
+        combine=["documents", "data", "tool"],
+        tool_call=ToolCallRequest(tool="echo", args={"words": "hi"}),
+    )
+
+    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+
+    assert cleaned.route == "hybrid"
+    assert cleaned.combine == ["documents", "data"]
+    assert cleaned.tool_call is None
+    assert dropped[0].part == "tool" and "text" in dropped[0].reason
+
+
+def test_sanitize_collapses_a_single_remaining_part_into_its_route() -> None:
+    plan = Plan(route="hybrid", combine=["data", "tool"], tool_call=ToolCallRequest(tool="echo", args={"text": "hi"}))
+
+    cleaned, dropped = sanitize(plan, documents_only(), build_default_registry())
+
+    assert cleaned.route == "chat"
+    assert {part.part for part in dropped} == {"data", "tool"}
+
+
+def test_sanitize_keeps_a_valid_three_part_plan() -> None:
+    plan = Plan(
+        route="hybrid",
+        combine=["tool", "data", "documents"],
+        documents_first=True,
+        tool_call=ToolCallRequest(tool="echo", args={"text": "hi"}),
+    )
+
+    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+
+    assert cleaned.combine == ["documents", "data", "tool"]
+    assert cleaned.documents_first
+    assert dropped == []
+
+
+@pytest.mark.parametrize("message", ["hi", "Hello there!", "thanks a lot", "Good morning, Megabot", "thank you!"])
+def test_greetings_are_small_talk(message: str) -> None:
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", ["hi, what is the total revenue?", "thanks, now list the presidents", "history"])
+def test_real_questions_are_not_small_talk(message: str) -> None:
+    assert not is_small_talk(message)
+
+
+def test_pre_route_answers_greetings_and_empty_catalogs_without_the_planner() -> None:
+    greeting = pre_route("hey", full_catalog())
+    empty = pre_route("Explain recursion", PlannerCatalog())
+
+    assert greeting is not None and greeting.plan.route == "chat" and greeting.source == "rules"
+    assert empty is not None and empty.plan.route == "chat"
+    assert pre_route("Explain recursion", full_catalog()) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "catalog", "route"),
+    [
+        ("How many orders came from the north?", full_catalog(), "sql"),
+        ("Show the unit price of laptops", full_catalog(), "sql"),
+        ("Who founded the company?", full_catalog(), "rag"),
+        ("What is the average salary?", documents_only(), "rag"),
+        ("Write a haiku", PlannerCatalog(), "chat"),
+    ],
+)
+def test_fallback_route(question: str, catalog: PlannerCatalog, route: str) -> None:
+    assert fallback_route(question, catalog).route == route
+
+
+async def test_decide_plan_skips_the_planner_for_greetings() -> None:
+    class NoCalls:
+        async def generate_structured(self, *args: object) -> object:
+            raise AssertionError("the planner must not be called")
+
+    decision = await decide_plan(NoCalls(), build_default_registry(), "thanks!", [], full_catalog(), 6, 4000)
+
+    assert decision.plan.route == "chat"
+    assert decision.chat_requests == 0
+
+
+def test_planner_prompt_lists_tools_with_schemas_only_when_there_are_tools() -> None:
+    with_tools = planner_instructions(full_catalog(), 4000)
+    without_tools = planner_instructions(tables_only(), 4000)
+
+    assert "- tool:" in with_tools and '"text"' in with_tools and "echo" in with_tools
+    assert "- tool:" not in without_tools and "data and tool" not in without_tools
+    assert "ds_sales from sales.csv: region (Sales region), unit_price, revenue" in with_tools
+
+
+def test_catalog_rendering_is_capped() -> None:
+    columns = [CatalogColumn(f"column_{index}", "x" * 50) for index in range(12)]
+    catalog = PlannerCatalog(tables=[CatalogTableEntry(f"ds_t{index}", "big.xlsx", columns, 30) for index in range(40)])
+
+    rendered = render_catalog(catalog, 2000)
+
+    assert len(rendered) <= 2000
+    assert rendered.endswith("(catalog truncated)")
+    assert "+30 more" in rendered

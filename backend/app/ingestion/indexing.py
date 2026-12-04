@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Any
 
 import sqlite_vec
@@ -17,7 +18,12 @@ from app.ingestion.pipeline import (
     StructuredGateway,
 )
 from app.ingestion.pool import ParserCrashed
-from app.ingestion.profile import DocumentProfile, ProfileRequest, TableProfile, profile_document
+from app.ingestion.profile import (
+    DocumentProfile,
+    ProfileRequest,
+    TableProfile,
+    profile_document,
+)
 from app.ingestion.router import (
     NothingToIndex,
     RouteDecision,
@@ -99,7 +105,13 @@ def require_route(context: IngestionContext) -> RouteDecision:
     return context.route
 
 
-async def run_in_pool[ResultType](context: IngestionContext, function: Any, request: Any) -> ResultType:
+def affected_rows(result: object) -> int:
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def run_in_pool[RequestType, ResultType](
+    context: IngestionContext, function: Callable[[RequestType], ResultType], request: RequestType
+) -> ResultType:
     try:
         return await context.pool.run(function, request)
     except ParserCrashed as error:
@@ -171,7 +183,7 @@ async def delete_index_rows(session: AsyncSession, context: IngestionContext) ->
     dataset_result = await session.execute(
         delete(Dataset).where(Dataset.document_id == context.document_id, Dataset.user_id == context.user_id)
     )
-    return chunk_result.rowcount or 0, dataset_result.rowcount or 0
+    return affected_rows(chunk_result), affected_rows(dataset_result)
 
 
 async def clear_document_index(context: IngestionContext) -> IngestionContext:

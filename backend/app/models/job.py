@@ -4,7 +4,14 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, UTCDateTime, created_at_column, enum_check, utc_now, uuid_primary_key
+from app.models.base import (
+    Base,
+    UTCDateTime,
+    created_at_column,
+    enum_check,
+    utc_now,
+    uuid_primary_key,
+)
 
 JOB_STATUSES: tuple[str, ...] = ("queued", "running", "done", "failed")
 

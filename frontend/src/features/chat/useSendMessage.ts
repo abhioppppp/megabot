@@ -6,12 +6,15 @@ import {
   createThread,
   streamChat,
   type ChatEvent,
+  type Citation,
   type RetrievalOptions,
   type Thread,
 } from '@/features/chat/chatApi'
 import { threadKeys } from '@/features/chat/queries'
+import { toTraceRecord } from '@/features/trace/traceTypes'
 import { ApiError } from '@/lib/api'
 import { useChatStreamStore, type ChatStreamError } from '@/stores/chatStreamStore'
+import { useTraceStore } from '@/stores/traceStore'
 
 const CONNECTION_LOST: ChatStreamError = {
   code: 'connection_lost',
@@ -39,12 +42,39 @@ function toStreamError(error: unknown): ChatStreamError {
   return { code: 'request_failed', message: 'Could not reach the server.', resetAt: null }
 }
 
+function recordLiveTrace(seq: number, payload: unknown): void {
+  const record = toTraceRecord(seq, payload)
+  const runId = record?.payload.run_id ?? null
+  if (record === null || runId === null) {
+    return
+  }
+  const traces = useTraceStore.getState()
+  if (traces.liveRunId !== runId) {
+    traces.startLiveRun(runId)
+    useChatStreamStore.getState().setRunId(runId)
+  }
+  traces.receive(runId, [record])
+}
+
+function rememberSavedReply(messageId: string, citations: Citation[]): void {
+  const runId = useChatStreamStore.getState().runId
+  if (runId === null) {
+    return
+  }
+  const traces = useTraceStore.getState()
+  traces.setCitations(runId, citations)
+  traces.linkMessage(messageId, runId)
+}
+
 function applyEvent(event: ChatEvent): boolean {
   const store = useChatStreamStore.getState()
   if (event.type === 'token') {
     store.appendToken(event.payload.text)
+  } else if (event.type === 'trace') {
+    recordLiveTrace(event.seq, event.payload)
   } else if (event.type === 'message_saved') {
     store.setSaved(event.payload.citations ?? [], event.payload.extra ?? null)
+    rememberSavedReply(event.payload.message_id, event.payload.citations ?? [])
   } else if (event.type === 'error') {
     store.fail({
       code: event.payload.code,
@@ -113,6 +143,7 @@ export function useSendMessage(threadId: string | undefined) {
           await wait(STOP_SETTLE_MS)
         }
         store.finish()
+        useTraceStore.getState().finishLiveRun()
         if (targetId !== undefined) {
           await refreshAfterTurn(queryClient, targetId)
         }

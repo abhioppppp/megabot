@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
+import { AuroraBackground } from '@/components/layout/AuroraBackground'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { googleClientId, isGoogleSignInConfigured } from '@/features/auth/authApi'
@@ -55,10 +56,11 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <GoogleProvider>
         <TooltipProvider>
+          <AuroraBackground />
           <BrowserRouter>
             <AppRoutes />
           </BrowserRouter>
-          <Toaster position="bottom-right" />
+          <Toaster position="bottom-right" theme="dark" />
         </TooltipProvider>
       </GoogleProvider>
     </QueryClientProvider>

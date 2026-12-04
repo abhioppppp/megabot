@@ -9,7 +9,7 @@ class UnscopedModelError(TypeError):
     pass
 
 
-def scoped_select[ModelType: Base](model: type[ModelType], user_id: str) -> Select[tuple[ModelType]]:
+def scoped_select[ModelType: Base](model: type[ModelType], user_id: str) -> Select[ModelType]:
     user_id_column: Any = getattr(model, "user_id", None)
     if user_id_column is None:
         raise UnscopedModelError(f"{model.__name__} has no user_id column")

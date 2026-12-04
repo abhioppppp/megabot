@@ -8,11 +8,17 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.db.session import build_engine, build_session_factory
-from app.llm.errors import QuotaExceeded, RateLimitWaitExceeded
+from app.llm.errors import AllModelsFailed, QuotaExceeded, RateLimitWaitExceeded
 from app.llm.quota import TokenBucket, next_utc_midnight
 from app.models import User
 from tests.conftest import build_test_settings
-from tests.llm_fakes import CHAT_URL, FIXED_UTC_NOW, FakeClock, error_reply, llm_environment
+from tests.llm_fakes import (
+    CHAT_URL,
+    FIXED_UTC_NOW,
+    FakeClock,
+    error_reply,
+    llm_environment,
+)
 
 
 def test_next_utc_midnight_is_start_of_next_day() -> None:
@@ -53,7 +59,7 @@ async def test_failed_requests_count_against_the_daily_quota(tmp_path: Path) -> 
         with respx.mock:
             route = respx.post(CHAT_URL).mock(return_value=error_reply(503))
 
-            with pytest.raises(Exception):
+            with pytest.raises(AllModelsFailed):
                 await env.services.gateway.chat([{"role": "user", "content": "hi"}], "router")
 
         assert (await env.services.quota.status()).used == route.call_count == 4

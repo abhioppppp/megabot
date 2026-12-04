@@ -1,18 +1,22 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.agents.graph.builder import ChatGraph
+from app.agents.rag import StreamingGateway, StructuredGateway
 from app.agents.sql import PlannerGateway
+from app.agents.tools.registry import ToolRegistry
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
+from app.ingestion.worker import IngestionSignal
 from app.llm.services import LLMServices
 from app.models import User
-from app.ingestion.worker import IngestionSignal
 from app.services.auth import find_user_by_id
-from app.services.chat import ActiveRuns, StreamingGateway
+from app.services.chat import ActiveRuns
 from app.services.retrieval import RetrievalService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -40,6 +44,22 @@ def get_sql_planner(request: Request) -> PlannerGateway:
     return request.app.state.llm_services.gateway
 
 
+def get_structured_gateway(request: Request) -> StructuredGateway:
+    return request.app.state.llm_services.gateway
+
+
+def get_tool_registry(request: Request) -> ToolRegistry:
+    return request.app.state.tool_registry
+
+
+def get_chat_graph(request: Request) -> ChatGraph:
+    return request.app.state.chat_graph
+
+
+def get_checkpointer(request: Request) -> BaseCheckpointSaver[Any]:
+    return request.app.state.checkpointer
+
+
 def get_retrieval_service(request: Request) -> RetrievalService:
     settings: Settings = request.app.state.settings
     return RetrievalService(
@@ -65,6 +85,10 @@ ChatGatewayDependency = Annotated[StreamingGateway, Depends(get_chat_gateway)]
 ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
 RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)]
 SqlPlannerDependency = Annotated[PlannerGateway, Depends(get_sql_planner)]
+StructuredGatewayDependency = Annotated[StructuredGateway, Depends(get_structured_gateway)]
+ToolRegistryDependency = Annotated[ToolRegistry, Depends(get_tool_registry)]
+ChatGraphDependency = Annotated[ChatGraph, Depends(get_chat_graph)]
+CheckpointerDependency = Annotated[BaseCheckpointSaver[Any], Depends(get_checkpointer)]
 IngestionSignalDependency = Annotated[IngestionSignal, Depends(get_ingestion_signal)]
 
 

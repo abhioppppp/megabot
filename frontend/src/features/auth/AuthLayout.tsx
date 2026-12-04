@@ -1,6 +1,6 @@
-import { Bot } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { BrandMark } from '@/components/layout/BrandMark'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface AuthLayoutProps {
@@ -10,25 +10,14 @@ interface AuthLayoutProps {
   footer: ReactNode
 }
 
-function BrandLogo() {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <Bot className="size-5" />
-      </div>
-      <span className="text-xl font-semibold tracking-tight">Megabot</span>
-    </div>
-  )
-}
-
 export function AuthLayout({ title, description, children, footer }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-screen flex-col bg-muted/40">
+    <div className="flex min-h-screen flex-col">
       <header className="px-6 py-5">
-        <BrandLogo />
+        <BrandMark />
       </header>
       <main className="flex flex-1 items-center justify-center p-4 pb-20">
-        <Card className="w-full max-w-sm">
+        <Card className="glass-strong w-full max-w-sm">
           <CardHeader>
             <CardTitle className="text-xl">{title}</CardTitle>
             <CardDescription>{description}</CardDescription>

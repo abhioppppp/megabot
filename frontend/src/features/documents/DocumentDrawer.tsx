@@ -153,10 +153,10 @@ function TableCard({ table }: { table: DatasetTable }) {
 
 function StepIcon({ status }: { status: IngestionLogEntry['status'] }) {
   if (status === 'ok') {
-    return <CheckCircle2 className="size-3.5 text-emerald-600" />
+    return <CheckCircle2 className="size-3.5 text-green" />
   }
   if (status === 'deferred') {
-    return <Clock className="size-3.5 text-amber-600" />
+    return <Clock className="size-3.5 text-amber" />
   }
   return <AlertCircle className="size-3.5 text-destructive" />
 }

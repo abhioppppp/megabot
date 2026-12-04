@@ -4,19 +4,25 @@ import { migrateChatOptions } from '@/stores/chatOptionsStore'
 
 describe('migrateChatOptions', () => {
   it('turns the old documents toggle into a mode', () => {
-    expect(migrateChatOptions({ useDocuments: true, scopedDocumentIds: ['a'] })).toEqual({
+    expect(migrateChatOptions({ useDocuments: true, scopedDocumentIds: ['a'] }, 0)).toEqual({
       mode: 'documents',
       scopedDocumentIds: ['a'],
     })
-    expect(migrateChatOptions({ useDocuments: false })).toEqual({ mode: 'chat', scopedDocumentIds: [] })
+    expect(migrateChatOptions({ useDocuments: false }, 0)).toEqual({ mode: 'auto', scopedDocumentIds: [] })
   })
 
-  it('keeps a valid mode and drops junk', () => {
-    expect(migrateChatOptions({ mode: 'data', scopedDocumentIds: ['a', 3] })).toEqual({
+  it('moves the old chat default to auto but keeps other manual modes', () => {
+    expect(migrateChatOptions({ mode: 'chat' }, 1)).toEqual({ mode: 'auto', scopedDocumentIds: [] })
+    expect(migrateChatOptions({ mode: 'data', scopedDocumentIds: ['a', 3] }, 1)).toEqual({
       mode: 'data',
       scopedDocumentIds: ['a'],
     })
-    expect(migrateChatOptions(null)).toEqual({ mode: 'chat', scopedDocumentIds: [] })
-    expect(migrateChatOptions({ mode: 'sql' })).toEqual({ mode: 'chat', scopedDocumentIds: [] })
+  })
+
+  it('keeps any valid mode chosen after auto existed and drops junk', () => {
+    expect(migrateChatOptions({ mode: 'chat' }, 2)).toEqual({ mode: 'chat', scopedDocumentIds: [] })
+    expect(migrateChatOptions({ mode: 'tools' }, 2)).toEqual({ mode: 'tools', scopedDocumentIds: [] })
+    expect(migrateChatOptions(null, 2)).toEqual({ mode: 'auto', scopedDocumentIds: [] })
+    expect(migrateChatOptions({ mode: 'sql' }, 2)).toEqual({ mode: 'auto', scopedDocumentIds: [] })
   })
 })

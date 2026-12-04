@@ -23,7 +23,7 @@ function SourceText({ chunk, snippet }: { chunk: SourceChunk; snippet: string })
   return (
     <p className="text-sm leading-relaxed whitespace-pre-wrap">
       {chunk.content.slice(0, start)}
-      <mark className="rounded bg-amber-100 px-0.5 text-foreground">{chunk.content.slice(start, end)}</mark>
+      <mark className="rounded bg-amber/25 px-0.5 text-foreground">{chunk.content.slice(start, end)}</mark>
       {chunk.content.slice(end)}
     </p>
   )

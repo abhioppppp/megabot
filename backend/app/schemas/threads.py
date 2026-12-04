@@ -18,7 +18,7 @@ class CreateThreadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-RetrievalMode = Literal["none", "rag", "sql"]
+ChatMode = Literal["auto", "chat", "documents", "data", "tools"]
 MAX_SCOPED_DOCUMENTS = 200
 
 
@@ -69,7 +69,7 @@ class MessageListResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     content: str = Field(min_length=1)
-    retrieval: RetrievalMode = "none"
+    mode: ChatMode = "auto"
     document_ids: list[str] | None = Field(default=None, max_length=MAX_SCOPED_DOCUMENTS)
 
     @field_validator("content")

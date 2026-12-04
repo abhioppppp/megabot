@@ -2,7 +2,8 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time as day_time, timedelta
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as day_time
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine

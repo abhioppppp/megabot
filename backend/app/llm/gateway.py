@@ -23,6 +23,7 @@ from app.llm.structured import (
     repair_messages,
     schema_instruction,
 )
+from app.llm.telemetry import CallMeter, report_call
 from app.llm.types import ChatMessage, LLMResult, MonotonicClock, StructuredResult, Tier
 
 CHAT_COMPLETIONS_PATH = "chat/completions"
@@ -45,12 +46,14 @@ def read_completion(model: str, body: Any) -> Completion:
     content = message.get("content") if isinstance(message, dict) else None
     if not isinstance(content, str) or not content.strip():
         raise ModelRejected(model, "the model returned an empty reply")
-    usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    usage = body.get("usage")
+    usage_values: dict[str, Any] = usage if isinstance(usage, dict) else {}
+    reported_model = body.get("model")
     return Completion(
         text=content,
-        model=body.get("model") if isinstance(body.get("model"), str) else model,
-        prompt_tokens=usage.get("prompt_tokens"),
-        completion_tokens=usage.get("completion_tokens"),
+        model=reported_model if isinstance(reported_model, str) else model,
+        prompt_tokens=usage_values.get("prompt_tokens"),
+        completion_tokens=usage_values.get("completion_tokens"),
     )
 
 
@@ -104,12 +107,18 @@ class LLMGateway:
     ) -> LLMResult:
         models = self._models_for(tier)
         started = self._clock()
+        meter = CallMeter(first_model=models[0])
 
         async def send(model: str) -> Completion:
             return await self._send_chat(model, messages, json_output)
 
-        completion, attempts = await self._runner.run(models, send)
-        return LLMResult(
+        try:
+            completion, attempts = await self._runner.run(models, send, meter)
+        except BaseException as error:
+            elapsed = round((self._clock() - started) * 1000)
+            await report_call(meter.build_record("chat", tier, elapsed, error=error))
+            raise
+        result = LLMResult(
             text=completion.text,
             model=completion.model,
             latency_ms=round((self._clock() - started) * 1000),
@@ -117,6 +126,17 @@ class LLMGateway:
             prompt_tokens=completion.prompt_tokens,
             completion_tokens=completion.completion_tokens,
         )
+        await report_call(
+            meter.build_record(
+                "chat",
+                tier,
+                result.latency_ms,
+                final_model=result.model,
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+            )
+        )
+        return result
 
     async def _open_stream(self, model: str, messages: Sequence[ChatMessage]) -> OpenedStream:
         request = self._http.build_request(
@@ -143,15 +163,16 @@ class LLMGateway:
         return opened
 
     def chat_stream(self, messages: Sequence[ChatMessage], tier: Tier) -> LLMStream:
-        async def open_stream() -> tuple[OpenedStream, int]:
+        async def open_stream(meter: CallMeter) -> tuple[OpenedStream, int]:
             models = self._models_for(tier)
+            meter.first_model = models[0]
 
             async def send(model: str) -> OpenedStream:
                 return await self._open_stream(model, messages)
 
-            return await self._runner.run(models, send)
+            return await self._runner.run(models, send, meter)
 
-        return LLMStream(open_stream, self._breakers, self._clock)
+        return LLMStream(open_stream, self._breakers, self._clock, tier)
 
     async def generate_structured[SchemaType: BaseModel](
         self, schema: type[SchemaType], messages: Sequence[ChatMessage], tier: Tier

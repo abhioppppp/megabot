@@ -4,8 +4,17 @@ from pathlib import Path
 
 import pytest
 
-from app.db.datasets import initialize_datasets_database, open_dataset_reader, open_dataset_writer
-from app.services.sql_executor import SqlExecutionError, SqlExecutionRequest, execute_readonly, run_readonly_query
+from app.db.datasets import (
+    initialize_datasets_database,
+    open_dataset_reader,
+    open_dataset_writer,
+)
+from app.services.sql_executor import (
+    SqlExecutionError,
+    SqlExecutionRequest,
+    execute_readonly,
+    run_readonly_query,
+)
 
 ALICE_TABLES = frozenset({"ds_alice_sales", "ds_alice_numbers"})
 

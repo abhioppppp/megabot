@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from app.db.datasets import initialize_datasets_database, open_dataset_reader, open_dataset_writer
+from app.db.datasets import (
+    initialize_datasets_database,
+    open_dataset_reader,
+    open_dataset_writer,
+)
 
 FORBIDDEN_STATEMENTS: tuple[str, ...] = (
     "CREATE TABLE ds_new (id INTEGER)",
