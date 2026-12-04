@@ -11,6 +11,7 @@ from app.llm.errors import (
     AllModelsFailed,
     CircuitOpen,
     FailedAttempt,
+    InputRejected,
     LLMConfigurationError,
     ModelFailure,
     ModelRejected,
@@ -144,6 +145,10 @@ class FallbackRunner:
             log_failed_attempt(model, budget, error, retryable=True, breaker_state=breaker.state)
             self._reject_long_retry_after(error)
             raise
+        except InputRejected as rejection:
+            breaker.record_success()
+            log_failed_attempt(model, budget, rejection, retryable=False, breaker_state=breaker.state)
+            raise
         except ModelFailure as failure:
             breaker.record_failure()
             log_failed_attempt(model, budget, failure, retryable=False, breaker_state=breaker.state)
@@ -181,7 +186,7 @@ class FallbackRunner:
             try:
                 result = await self._run_model(model, budget, send)
             except ModelFailure as failure:
-                failures.append(FailedAttempt(model, failure.reason))
+                failures.append(FailedAttempt(model, failure.reason, isinstance(failure, InputRejected)))
                 continue
             if failures:
                 log_fallback_success(model, budget, failures)

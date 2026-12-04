@@ -5,9 +5,9 @@ import pytest
 import respx
 
 from app.llm.embeddings import truncate_and_normalize
-from app.llm.errors import EmbeddingDimensionError
+from app.llm.errors import AllModelsFailed, EmbeddingDimensionError
 from tests.conftest import build_test_settings
-from tests.llm_fakes import EMBEDDINGS_URL, embedding_reply, llm_environment, request_body
+from tests.llm_fakes import EMBEDDINGS_URL, embedding_reply, error_reply, llm_environment, request_body
 
 EMBEDDING_DIM = 4
 
@@ -129,3 +129,29 @@ async def test_empty_input_makes_no_request(tmp_path: Path) -> None:
 
         assert result.vectors == []
         assert route.call_count == 0
+
+
+async def test_content_screening_rejection_is_marked_as_rejected_input(tmp_path: Path) -> None:
+    async with llm_environment(small_index_settings(tmp_path)) as env:
+        with respx.mock:
+            route = respx.post(EMBEDDINGS_URL).mock(
+                return_value=error_reply(422, "input rejected by content safety screening")
+            )
+
+            with pytest.raises(AllModelsFailed) as raised:
+                await env.services.embeddings.embed_texts(["Date of Birth: 01/01/2000"])
+
+        assert raised.value.input_rejected
+        assert route.call_count == 1
+        assert env.services.breakers.for_model(env.settings.embedding_model).allows_request()
+
+
+async def test_server_errors_are_not_marked_as_rejected_input(tmp_path: Path) -> None:
+    async with llm_environment(small_index_settings(tmp_path, llm_attempts_per_model=1)) as env:
+        with respx.mock:
+            respx.post(EMBEDDINGS_URL).mock(return_value=error_reply(503))
+
+            with pytest.raises(AllModelsFailed) as raised:
+                await env.services.embeddings.embed_texts(["hello"])
+
+        assert not raised.value.input_rejected

@@ -68,6 +68,37 @@ This starts both processes:
 
 Runtime data is written to `data\` at the repo root and is git-ignored: `app.db` holds app data, chunks and search indexes, and `datasets.db` holds uploaded tables, which the SQL agent reads only through a read-only connection.
 
+## Documents and ingestion
+
+Upload files on the Documents page (PDF, DOCX, PPTX, TXT, MD, CSV, XLSX, JSON). Each upload is stored at `data\uploads\{user_id}\{document_id}\original.{ext}`, and a background worker inside the API process parses it into `parsed.json` plus `table_*.parquet` or `sheet_*.parquet` files in the same folder. Parsing runs in a separate process, so chat stays responsive. Uploading identical content again is reported as a duplicate; uploading a changed file with the same name creates a new version.
+
+PDFs are parsed with PyMuPDF by default. To use Docling instead (it installs PyTorch, several GB):
+
+```powershell
+Set-Location backend
+uv sync --group docling
+```
+
+then set `PARSER_BACKEND=docling`.
+
+OCR is on by default and runs locally with RapidOCR (ONNX Runtime, no extra install, no API calls). It reads PDF pages that have almost no text layer, pictures on PowerPoint slides and images in Word documents. OCR text is stored with `"source": "ocr"` in `parsed.json`. Each image takes a few seconds on CPU, so a picture-heavy deck can take a minute or more to parse; `OCR_MAX_IMAGES` caps the work per document.
+
+### Routing and storage
+
+After parsing, each document is profiled (text amount, tables, how clean each table is) and routed by rules:
+
+- **structured** (tables go to SQL): CSV, XLSX and JSON files with clean tables, or documents that are almost all table.
+- **unstructured** (text goes to the vector store): documents with prose and no clean tables.
+- **hybrid** (both): documents with clean tables and a lot of prose.
+
+When the rules are less sure than `ROUTER_CONFIDENCE_THRESHOLD` (messy sheets, borderline documents) one router-model call decides. If that call fails, the rules' guess is kept and the reason says so. Confident documents use no LLM requests.
+
+Tables are loaded into `data\datasets.db` as `ds_<document>_<n>` with their schema and sample rows recorded in `app.db`. Text is split into parent passages (about 1500 characters) and child chunks (about 400, with 50 characters of overlap); only children are embedded and full-text indexed. Embeddings are cached by content hash, so reindexing unchanged text makes no embedding requests. Messy tables in a text document are indexed as text instead of SQL.
+
+Open a document on the Documents page to see why it was routed that way, its SQL tables with sample rows, chunk counts, the requests it spent and every ingestion step. You can force it to structured or unstructured there and reindex. A forced route is kept for later reindexes until you choose Automatic again.
+
+If the daily OpenRouter quota runs out while a document is being embedded, the job waits until the quota resets instead of failing.
+
 ## OpenRouter models
 
 List the free chat and embedding models (public, no key and no quota needed):
@@ -96,7 +127,10 @@ Set-Location ..
 
 npm run lint --prefix frontend
 npm run build --prefix frontend
+npm run test --prefix frontend
 ```
+
+Run the frontend tests from a path with an uppercase drive letter (for example `Set-Location D:\megabotproject`). If the shell's current directory is `d:\...`, Vitest loads its runner twice and every suite fails with `Cannot read properties of undefined (reading 'config')`.
 
 ## Configuration
 
@@ -112,6 +146,23 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `OPENROUTER_API_KEY` | OpenRouter key. Needed for any LLM or embedding call, not for startup |
 | `ROUTER_MODELS` | Comma-separated fallback list for planning and structured calls, tried in order |
 | `ANSWER_MODELS` | Comma-separated fallback list for answers, tried in order |
+| `CHAT_HISTORY_MESSAGES` | How many recent messages of a thread are sent with each chat turn, default 12 |
+| `CHAT_MAX_INPUT_CHARS` | Longest accepted chat message, default 8000 |
+| `MAX_UPLOAD_BYTES` | Largest accepted upload per file, default 26214400 (25 MB) |
+| `MAX_FILES_PER_UPLOAD` | Files accepted in one upload request, default 20 |
+| `PARSER_BACKEND` | `pymupdf` (default) or `docling` for PDFs |
+| `OCR_ENABLED` | OCR for scanned PDF pages and for pictures in PPTX and DOCX, default `true` |
+| `OCR_MIN_CONFIDENCE` | Recognized text below this score (0 to 1) is dropped, default 0.5 |
+| `OCR_MAX_IMAGES` | Most images or pages read with OCR per document, default 100 |
+| `OCR_MIN_IMAGE_SIDE` | Images with a side shorter than this many pixels (icons, bullets) are skipped, default 64 |
+| `INGESTION_PROCESSES` | Parser processes, default 1 |
+| `INGESTION_MAX_ATTEMPTS` | Attempts per ingestion job before it is marked failed, default 3 |
+| `INGESTION_RETRY_BASE_SECONDS` | Backoff before a retry, doubled each attempt, default 5 |
+| `INGESTION_JOB_TIMEOUT_SECONDS` | A job still marked running this long is requeued at startup, default 600 |
+| `ROUTER_CONFIDENCE_THRESHOLD` | Below this rule confidence (0 to 1) one router-model call decides the route, default 0.6 |
+| `DESCRIBE_COLUMNS` | One router-model call per SQL table to describe its columns, default `false` |
+| `PARENT_CHUNK_CHARS`, `CHILD_CHUNK_CHARS`, `CHILD_CHUNK_OVERLAP` | Chunk sizes in characters, default 1500, 400 and 50 |
+| `DATASET_SAMPLE_ROWS` | Sample rows stored per SQL table for the document drawer, default 5 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
 | `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
 | `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |

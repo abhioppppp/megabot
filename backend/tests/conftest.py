@@ -24,6 +24,7 @@ def build_test_settings(data_dir: Path, **overrides: Any) -> Settings:
         "router_models": ["test/router-a:free", "test/router-b:free"],
         "answer_models": ["test/answer-a:free", "test/answer-b:free"],
         "model_capabilities": {},
+        "ingestion_worker_enabled": False,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)

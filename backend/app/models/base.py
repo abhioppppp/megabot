@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, MetaData, String, TypeDecorator
+from sqlalchemy import CheckConstraint, ColumnElement, DateTime, MetaData, String, TypeDecorator, literal_column
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -56,3 +56,7 @@ def created_at_column() -> Mapped[datetime]:
 def enum_check(column_name: str, allowed_values: Sequence[str]) -> CheckConstraint:
     quoted_values = ", ".join(f"'{value}'" for value in allowed_values)
     return CheckConstraint(f"{column_name} IN ({quoted_values})", name=f"{column_name}_allowed")
+
+
+def insertion_order(model: type[Base]) -> ColumnElement[int]:
+    return literal_column(f"{model.__tablename__}.rowid")

@@ -1,48 +1,47 @@
-import { Badge } from '@/components/ui/badge'
 import { useHealth, type CheckStatus } from '@/hooks/useHealth'
 
-type BadgeState = CheckStatus | 'loading'
+type HealthState = CheckStatus | 'loading'
 
-interface StatusBadgeProps {
-  label: string
-  state: BadgeState
-}
-
-const STATE_TEXT: Record<BadgeState, string> = {
+const STATE_TEXT: Record<HealthState, string> = {
   ok: 'ok',
   error: 'error',
   loading: 'checking',
 }
 
-const STATE_VARIANT: Record<BadgeState, 'default' | 'destructive' | 'outline'> = {
-  ok: 'default',
-  error: 'destructive',
-  loading: 'outline',
+const DOT_COLOR: Record<HealthState, string> = {
+  ok: 'bg-emerald-500',
+  error: 'bg-destructive',
+  loading: 'bg-muted-foreground/40',
 }
 
-function StatusBadge({ label, state }: StatusBadgeProps) {
+interface HealthDotProps {
+  label: string
+  state: HealthState
+}
+
+function HealthDot({ label, state }: HealthDotProps) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
-      <span className="text-sm font-medium">{label}</span>
-      <Badge variant={STATE_VARIANT[state]}>{STATE_TEXT[state]}</Badge>
-    </div>
+    <span className="flex items-center gap-1" title={`${label}: ${STATE_TEXT[state]}`}>
+      <span className={`size-1.5 rounded-full ${DOT_COLOR[state]}`} />
+      {label}
+    </span>
   )
 }
 
-export function HealthBadges() {
+export function HealthSummary() {
   const { data, isPending, isError } = useHealth()
 
-  const stateOf = (status: CheckStatus | undefined): BadgeState => {
+  const stateOf = (status: CheckStatus | undefined): HealthState => {
     if (isPending) return 'loading'
     if (isError || status === undefined) return 'error'
     return status
   }
 
   return (
-    <div className="grid w-full max-w-md gap-3">
-      <StatusBadge label="API" state={stateOf(data?.api)} />
-      <StatusBadge label="Database" state={stateOf(data?.db)} />
-      <StatusBadge label="Vector extension" state={stateOf(data?.vector)} />
+    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <HealthDot label="API" state={stateOf(data?.api)} />
+      <HealthDot label="DB" state={stateOf(data?.db)} />
+      <HealthDot label="Vector" state={stateOf(data?.vector)} />
     </div>
   )
 }

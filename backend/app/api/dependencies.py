@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_user_id_from_token
@@ -10,6 +10,8 @@ from app.db.session import get_session
 from app.llm.services import LLMServices
 from app.models import User
 from app.services.auth import find_user_by_id
+from app.ingestion.worker import IngestionSignal
+from app.services.chat import ActiveRuns, StreamingGateway
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,9 +26,29 @@ def get_llm_services(request: Request) -> LLMServices:
     return request.app.state.llm_services
 
 
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    return request.app.state.session_factory
+
+
+def get_chat_gateway(request: Request) -> StreamingGateway:
+    return request.app.state.llm_services.gateway
+
+
+def get_active_runs(request: Request) -> ActiveRuns:
+    return request.app.state.active_runs
+
+
+def get_ingestion_signal(request: Request) -> IngestionSignal:
+    return request.app.state.ingestion_signal
+
+
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
+SessionFactoryDependency = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 SettingsDependency = Annotated[Settings, Depends(get_app_settings)]
 LLMServicesDependency = Annotated[LLMServices, Depends(get_llm_services)]
+ChatGatewayDependency = Annotated[StreamingGateway, Depends(get_chat_gateway)]
+ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
+IngestionSignalDependency = Annotated[IngestionSignal, Depends(get_ingestion_signal)]
 
 
 def unauthorized(detail: str) -> HTTPException:

@@ -66,7 +66,19 @@ def insert_user_and_document(connection: sqlite3.Connection) -> None:
     )
 
 
-def insert_chunk(connection: sqlite3.Connection, content: str) -> int:
+def insert_chunk(connection: sqlite3.Connection, content: str, parent_id: int | None = None) -> int:
+    if parent_id is None:
+        parent_id = insert_parent_chunk(connection, f"parent of {content}")
+    cursor = connection.execute(
+        "INSERT INTO chunks (document_id, user_id, parent_chunk_id, ordinal, content, content_hash, metadata) "
+        "VALUES ('d1', 'u1', ?, 0, ?, 'hash', '{}')",
+        (parent_id, content),
+    )
+    assert cursor.lastrowid is not None
+    return cursor.lastrowid
+
+
+def insert_parent_chunk(connection: sqlite3.Connection, content: str) -> int:
     cursor = connection.execute(
         "INSERT INTO chunks (document_id, user_id, ordinal, content, content_hash, metadata) "
         "VALUES ('d1', 'u1', 0, ?, 'hash', '{}')",
@@ -120,6 +132,20 @@ def test_fts_index_follows_chunk_changes(settings: Settings) -> None:
 
         connection.execute("DELETE FROM chunks WHERE id = ?", (chunk_id,))
         assert fts_matches(connection, "dog") == []
+
+
+def test_parent_chunks_are_not_in_the_text_index(settings: Settings) -> None:
+    upgrade_database(settings)
+
+    with open_app_database(settings) as connection:
+        insert_user_and_document(connection)
+        parent_id = insert_parent_chunk(connection, "a wide parent passage about otters")
+        child_id = insert_chunk(connection, "otters hold hands", parent_id)
+
+        assert fts_matches(connection, "otters") == [child_id]
+        connection.execute("DELETE FROM chunks WHERE id = ?", (parent_id,))
+        assert fts_matches(connection, "otters") == []
+        assert connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 0
 
 
 def test_deleting_a_document_removes_its_chunks_text_index_and_vectors(settings: Settings) -> None:

@@ -1,0 +1,110 @@
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useNavigate } from 'react-router'
+
+import { createThread, streamChat, type ChatEvent, type Thread } from '@/features/chat/chatApi'
+import { threadKeys } from '@/features/chat/queries'
+import { ApiError } from '@/lib/api'
+import { useChatStreamStore, type ChatStreamError } from '@/stores/chatStreamStore'
+
+const CONNECTION_LOST: ChatStreamError = {
+  code: 'connection_lost',
+  message: 'The connection closed before the reply finished.',
+  resetAt: null,
+}
+
+const STOP_SETTLE_MS = 600
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
+function toStreamError(error: unknown): ChatStreamError {
+  if (error instanceof ApiError) {
+    return { code: `http_${error.status}`, message: error.message, resetAt: null }
+  }
+  if (error instanceof Error) {
+    return { code: 'request_failed', message: `Could not reach the server: ${error.message}`, resetAt: null }
+  }
+  return { code: 'request_failed', message: 'Could not reach the server.', resetAt: null }
+}
+
+function applyEvent(event: ChatEvent): boolean {
+  const store = useChatStreamStore.getState()
+  if (event.type === 'token') {
+    store.appendToken(event.payload.text)
+  } else if (event.type === 'error') {
+    store.fail({
+      code: event.payload.code,
+      message: event.payload.message,
+      resetAt: event.payload.reset_at ?? null,
+    })
+  }
+  return event.type === 'done'
+}
+
+async function consumeStream(threadId: string, content: string, signal: AbortSignal): Promise<void> {
+  let sawDone = false
+  for await (const event of streamChat(threadId, content, signal)) {
+    sawDone = applyEvent(event) || sawDone
+  }
+  if (!sawDone) {
+    useChatStreamStore.getState().fail(CONNECTION_LOST)
+  }
+}
+
+async function refreshAfterTurn(queryClient: QueryClient, threadId: string): Promise<void> {
+  await Promise.allSettled([
+    queryClient.invalidateQueries({ queryKey: threadKeys.messages(threadId) }),
+    queryClient.invalidateQueries({ queryKey: threadKeys.all, exact: true }),
+    queryClient.invalidateQueries({ queryKey: ['quota'] }),
+  ])
+}
+
+function rememberNewThread(queryClient: QueryClient, thread: Thread): void {
+  queryClient.setQueryData<Thread[]>(threadKeys.all, (threads) => [thread, ...(threads ?? [])])
+  queryClient.setQueryData(threadKeys.messages(thread.id), [])
+}
+
+export function useSendMessage(threadId: string | undefined) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  return useCallback(
+    async (content: string) => {
+      const store = useChatStreamStore.getState()
+      if (store.status === 'streaming') {
+        return
+      }
+      const controller = store.begin(threadId ?? null, content)
+      let targetId = threadId
+      try {
+        if (targetId === undefined) {
+          const thread = await createThread()
+          targetId = thread.id
+          rememberNewThread(queryClient, thread)
+          store.attachThread(thread.id)
+          navigate(`/c/${thread.id}`)
+        }
+        await consumeStream(targetId, content, controller.signal)
+      } catch (error) {
+        if (!isAbortError(error)) {
+          store.fail(toStreamError(error))
+        }
+      } finally {
+        if (controller.signal.aborted) {
+          await wait(STOP_SETTLE_MS)
+        }
+        store.finish()
+        if (targetId !== undefined) {
+          await refreshAfterTurn(queryClient, targetId)
+        }
+      }
+    },
+    [threadId, queryClient, navigate],
+  )
+}

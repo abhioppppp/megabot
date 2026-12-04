@@ -38,6 +38,18 @@ def prepare_connection(dbapi_connection: Any, _connection_record: Any) -> None:
     apply_pragmas(dbapi_connection)
 
 
+async def open_autocommit_connection(database_path: Path) -> aiosqlite.Connection:
+    connection = await aiosqlite.connect(database_path, isolation_level=None)
+    try:
+        await load_sqlite_vec(connection)
+        for pragma in SQLITE_PRAGMAS:
+            await connection.execute(pragma)
+    except BaseException:
+        await connection.close()
+        raise
+    return connection
+
+
 def build_engine(database_path: Path) -> AsyncEngine:
     engine = create_async_engine(f"sqlite+aiosqlite:///{database_path.as_posix()}")
     event.listen(engine.sync_engine, "connect", prepare_connection)
