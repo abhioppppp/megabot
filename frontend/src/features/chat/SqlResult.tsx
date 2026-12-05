@@ -157,7 +157,7 @@ export function SqlResult({ result }: { result: SqlResultExtra }) {
   const [showChart, setShowChart] = useState(false)
   const hasRows = result.error === null && result.columns.length > 0
   return (
-    <section aria-label="Query result" className="mt-3 grid gap-2 border-t border-border pt-3">
+    <section aria-label="Query result" className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-border pt-3">
       <TablesUsed result={result} />
       {hasRows && (
         <>

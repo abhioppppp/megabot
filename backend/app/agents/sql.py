@@ -1,3 +1,4 @@
+import math
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -34,6 +35,8 @@ PLAN_TIER: Tier = "answer"
 ANSWER_TIER: Tier = "answer"
 STORED_RESULT_ROWS = 50
 VALUE_PREVIEW_CHARACTERS = 80
+DECIMAL_PLACES = 2
+SMALL_NUMBER_SIGNIFICANT_DIGITS = 3
 
 DEFAULT_DECLINE_REASON = "The question is not about anything in your tables."
 
@@ -294,8 +297,22 @@ def build_extra(state: SqlState) -> SqlResultExtra | None:
     return None
 
 
+def format_float(value: float) -> str:
+    if not math.isfinite(value):
+        return str(value)
+    if value.is_integer():
+        return str(int(value))
+    if abs(value) >= 1:
+        return f"{value:.{DECIMAL_PLACES}f}".rstrip("0").rstrip(".")
+    return f"{value:.{SMALL_NUMBER_SIGNIFICANT_DIGITS}g}"
+
+
 def preview_value(value: object) -> str:
-    return "NULL" if value is None else str(value)[:VALUE_PREVIEW_CHARACTERS]
+    if value is None:
+        return "NULL"
+    if isinstance(value, float):
+        return format_float(value)
+    return str(value)[:VALUE_PREVIEW_CHARACTERS]
 
 
 def result_table_text(result: SqlResultSet, limit: int) -> str:
