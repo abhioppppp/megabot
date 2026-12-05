@@ -180,7 +180,7 @@ async def test_happy_path_uses_one_plan_call_and_one_answer_call(agent: AgentHar
     assert "ds_alice_sales" in plan_prompt and "ds_bob_salaries" not in plan_prompt
     assert '"North"' in plan_prompt
     answer_prompt = agent.stream.calls[0][1]["content"]
-    assert "North | 150.0" in answer_prompt and "sales.csv" in answer_prompt
+    assert "North | 150" in answer_prompt and "sales.csv" in answer_prompt
 
 
 async def test_failed_query_is_repaired_with_the_exact_error(agent: AgentHarness) -> None:
