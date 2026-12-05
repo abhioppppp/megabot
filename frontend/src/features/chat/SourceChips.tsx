@@ -42,7 +42,7 @@ export function SourceChips({ citations, extra, tools, openSource }: SourceChips
           >
             <span className="font-semibold tabular-nums">{citation.n}</span>
             <FileText className="size-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">{sourceLabel(citation)}</span>
+            <span className="min-w-0 truncate">{sourceLabel(citation)}</span>
           </button>
         </li>
       ))}
@@ -50,7 +50,7 @@ export function SourceChips({ citations, extra, tools, openSource }: SourceChips
         <li className="max-w-full">
           <span title={extra.sql} className={`${CHIP} border-route-data/40 bg-route-data/10 text-route-data`}>
             <Database className="size-3 shrink-0" aria-hidden="true" />
-            <code className="truncate font-mono text-[0.7rem]">{extra.sql}</code>
+            <code className="min-w-0 truncate font-mono text-[0.7rem]">{extra.sql}</code>
           </span>
         </li>
       )}
@@ -60,7 +60,7 @@ export function SourceChips({ citations, extra, tools, openSource }: SourceChips
             <Wrench className="size-3 shrink-0" aria-hidden="true" />
             <span className="font-medium">{tool.tool}</span>
             {Object.keys(tool.args).length > 0 && (
-              <span className="truncate font-mono text-[0.68rem] opacity-80">{argumentsText(tool.args)}</span>
+              <span className="min-w-0 truncate font-mono text-[0.68rem] opacity-80">{argumentsText(tool.args)}</span>
             )}
           </span>
         </li>

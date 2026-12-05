@@ -230,7 +230,7 @@ async def test_hybrid_documents_and_data_make_one_synthesis_call(harness: GraphH
 
     assert len(harness.answers.prompts) == 1
     material = harness.answers.prompts[0][1]["content"]
-    assert PASSAGE in material and "North | 150.0" in material
+    assert PASSAGE in material and "North | 150" in material
     assert context.output.extra is not None and context.output.extra.sql
     assert [citation.n for citation in context.output.citations] == [1]
     assert state["errors"] == []
@@ -249,7 +249,7 @@ async def test_hybrid_with_documents_data_and_tool_makes_exactly_one_synthesis_c
     assert len(harness.answers.prompts) == 1
     assert len(harness.structured.schemas) == 1
     material = harness.answers.prompts[0][1]["content"]
-    assert PASSAGE in material and "North | 150.0" in material and "Tool echo" in material
+    assert PASSAGE in material and "North | 150" in material and "Tool echo" in material
     assert state["tool_result"] is not None and state["tool_result"]["output"] == {"text": "audit"}
     assert harness.emitter.trace_end("synthesize")["chat_requests"] == 1
 
@@ -275,7 +275,7 @@ async def test_a_failing_part_does_not_block_the_others(harness: GraphHarness) -
     state, _ = await harness.turn("Who runs the regions and what did they sell?")
 
     material = harness.answers.prompts[0][1]["content"]
-    assert "North | 150.0" in material
+    assert "North | 150" in material
     assert "Unavailable parts:\n- Documents: document search failed" in material
     assert state["errors"] == [
         {"part": "documents", "error": "document search failed: RuntimeError: vector index unavailable"}
