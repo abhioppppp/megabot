@@ -125,7 +125,7 @@ function AssistantTurn({ message, threadId, openSource }: AssistantTurnProps) {
           <CitationProvider citations={message.citations} openSource={openSource}>
             {waiting ? <TypingIndicator /> : <MarkdownMessage content={message.content} />}
             {!message.streaming && (
-              <div className="mt-3 grid gap-2">
+              <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
                 <SourceChips
                   citations={message.citations}
                   extra={message.extra}
