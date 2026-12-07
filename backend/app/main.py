@@ -14,6 +14,7 @@ from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.api.integrations import router as integrations_router
 from app.api.quota import router as quota_router
+from app.api.settings_flags import router as settings_flags_router
 from app.api.threads import router as threads_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
@@ -116,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(threads_router)
     app.include_router(documents_router)
     app.include_router(integrations_router)
+    app.include_router(settings_flags_router)
     return app
 
 

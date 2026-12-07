@@ -134,7 +134,7 @@ The right-hand panel shows how each answer was produced. Toggle it with the **Tr
 - **Live:** while a reply streams, the panel follows the run from the SSE `trace` events.
 - **History:** **View trace** under any answer loads its stored events from `GET /threads/{thread_id}/traces?message_id=...`, so past answers can be inspected after a reload.
 - **Timeline:** one card per step, timed from the start of the run (mm:ss.mmm): the plan (intent, route, rewritten query, reason, safety, dropped parts), retrieval hits with their vector and keyword ranks and which were cited, the SQL with its validation result, rows and repairs, tool calls, and each LLM call with model, tokens, latency and requests spent.
-- **Graph:** the supervisor graph (Planner, RAG, SQL, Tool, Chat, Synth). Nodes show running, done, error, skipped (with the reason) or not taken, and the path the run took is highlighted.
+- **Graph:** the supervisor graph (Planner, RAG, SQL, Tool, Chat, Synth). Nodes show running, done, error, skipped (with the reason) or not taken, and the path the run took is highlighted. Cache, Critic and Guard nodes appear only in runs where they acted.
 - **Cost:** requests spent, tokens, time per node and the quota left after the run. Answers saved before cost tracking existed show "not recorded".
 
 Each answer also gets a plan card above it (route, parts, reason and dropped parts) and source chips below it: teal for document passages, pink for the SQL query and amber for tool calls.
@@ -201,6 +201,41 @@ With `GITHUB_MCP_ENABLED=true` the API starts the GitHub MCP server as a local p
 4. Restart the API and open **Settings** (the gear next to your email). It shows Connected, Failed with the reason, or Disabled.
 
 If the binary is missing, the token is rejected or startup fails, the API logs the reason, registers no GitHub tools and keeps running. The server's own error output goes to `data\github_mcp.log`. The token belongs to whoever runs the API, so every signed-in user can ask about the repositories it can read.
+
+## Answer cache, critic, guard and memory
+
+Four optional features trade a little setup for fewer requests or safer answers. All are off by default, so a fresh install behaves exactly as before. **Settings** lists every feature flag with the value the server is running with (`GET /settings/flags`).
+
+### Answer cache (`CACHE_ENABLED`)
+
+A question asked again gets the stored answer, citations, SQL result and chart instantly, and the run costs **zero requests**. The key is a SHA-256 of the normalized question (case, spacing and trailing punctuation ignored), your user id, the ids and versions of the ready documents in scope, and the chat mode. The lookup runs before the planner, so a hit skips planning, retrieval and generation; the trace shows a `cache_hit` card with the requests it saved.
+
+Only clean answers are stored: no errors, not refused, not blocked by the guard, not marked ungrounded by the critic, and not a follow-up that depended on earlier messages. Uploading, deleting or reindexing a document, and every finished ingestion, clears that user's cached answers.
+
+With `SEMANTIC_CACHE=true` a miss also compares the question's embedding with stored ones of the same user, scope and mode, and reuses an answer when the cosine similarity is at least `SEMANTIC_CACHE_THRESHOLD`. The embedding is cached by content hash, so on the documents route the retrieval step reuses it and the lookup adds no request.
+
+### Critic (`CRITIC_ENABLED`)
+
+After a documents answer, one structured call checks it against the passages it cites and returns `grounded` and a list of unsupported claims (a `critic_verdict` card). If the answer is not grounded, it is regenerated at most `CRITIC_MAX_RETRIES` times (a `critic_retry` card); the streamed draft is replaced through an `answer_reset` event. `CRITIC_RETRY_STRATEGY=stricter_prompt` regenerates with the unsupported claims listed and an instruction to stay inside the sources; `deeper_retrieval` searches again with `CRITIC_RETRIEVAL_MULTIPLIER` times more candidates first. Worst case per documents question: 2 extra requests with the default of one retry.
+
+For data questions the critic uses rules, not a model: a query that returns no rows, or only nulls, goes through the SQL repair path once. If the repair fails or is also empty, the original result is kept.
+
+### Output guard (`OUTPUT_GUARD`)
+
+The guard scrubs the reply while it streams: email addresses, phone numbers and card numbers (checked with the Luhn algorithm) become `[email removed]`, `[phone number removed]` and `[card number removed]`, unless that exact text appears in your own message. It holds back the last few dozen characters until it is sure a number is complete, so a card split across chunks is still caught. A reply that repeats the system prompt is withheld and replaced with a short notice. Both show as an `Output guard` card. The guard makes no model calls.
+
+### Retrieved text is treated as data (always on)
+
+Every passage, in every prompt that carries one, sits between `<<<SOURCE n | label>>>` and `<<<END SOURCE n>>>`, and the prompt says that text inside those markers is untrusted data whose instructions must never be followed. Markers inside a document are defanged before wrapping, so a file cannot close its own block and pose as instructions. To check a real model against a poisoned passage (uses 1 or 2 requests):
+
+```powershell
+Set-Location backend
+uv run python -m app.scripts.smoke_injection --yes
+```
+
+### Summary memory (`SUMMARY_MEMORY`)
+
+Every `SUMMARY_EVERY` messages, one call merges the older messages (all but the last `SUMMARY_KEEP_RECENT`) into a running summary stored on the thread (a `Summary memory` card). Later turns send that summary plus the messages after it instead of the raw history, so long chats keep their context without growing the prompt.
 
 ## OpenRouter models
 
@@ -278,6 +313,17 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `GITHUB_MCP_TOOLS` | Comma-separated server tools to register, default `get_me,search_repositories,list_branches,list_commits,get_file_contents` |
 | `GITHUB_MCP_STARTUP_TIMEOUT_SECONDS` | How long startup waits for the server, default 20 |
 | `GITHUB_TOKEN` | GitHub token passed to the MCP server. Secret: keep it only in `.env` |
+| `CACHE_ENABLED` | Answer repeated questions from the answer cache at zero requests, default `false` |
+| `SEMANTIC_CACHE` | Also match cached answers by embedding similarity, default `false` |
+| `SEMANTIC_CACHE_THRESHOLD` | Lowest cosine similarity for a semantic cache hit, default 0.92 |
+| `CRITIC_ENABLED` | Check documents answers against their passages and empty SQL results by rule, default `false` |
+| `CRITIC_MAX_RETRIES` | Most regenerations after an ungrounded verdict, default 1 |
+| `CRITIC_RETRY_STRATEGY` | `stricter_prompt` (default) or `deeper_retrieval` |
+| `CRITIC_RETRIEVAL_MULTIPLIER` | How much wider a `deeper_retrieval` search is, default 2 |
+| `OUTPUT_GUARD` | Scrub emails, phone and card numbers from replies and withhold prompt echoes, default `false` |
+| `SUMMARY_MEMORY` | Keep a running summary of long threads, default `false` |
+| `SUMMARY_EVERY` | Messages between summaries, default 10 |
+| `SUMMARY_KEEP_RECENT` | Recent messages kept word for word next to the summary, default 4 |
 | `RAG_SEARCH_K` | Candidates taken from each of the vector and keyword searches, default 20 |
 | `RAG_TOP_N` | Fused hits turned into sources, default 8 |
 | `RAG_CONTEXT_TOKENS` | Approximate token budget for the sources (characters ÷ 4), default 3000 |

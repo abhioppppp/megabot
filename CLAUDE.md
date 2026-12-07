@@ -84,4 +84,5 @@ Fill in as they come to exist.
 - Backend lint and types (inside `backend`): `uv run ruff check app tests`, `uv run mypy`
 - List free OpenRouter models (inside `backend`): `uv run python -m app.scripts.list_free_models`
 - Smoke test real LLM calls, uses quota (inside `backend`): `uv run python -m app.scripts.smoke_llm --yes`
+- Smoke test prompt injection against a real model, uses 1 or 2 requests (inside `backend`): `uv run python -m app.scripts.smoke_injection --yes`
 - Frontend (inside `frontend`): `npm run lint`, `npm run build`, `npm run test` (Vitest; run it from a path with an uppercase drive letter, e.g. `Set-Location D:\megabotproject\frontend`, or Vitest loads twice and fails)

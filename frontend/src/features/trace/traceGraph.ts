@@ -1,7 +1,9 @@
 import { readPlan, type PlanPart, type PlanView } from '@/features/trace/planView'
 import type { RunStatus, TraceStep } from '@/features/trace/traceSteps'
 
-export type GraphNodeId = 'planner' | 'rag_node' | 'sql_node' | 'tool_node' | 'chat_node' | 'synthesize'
+export type CoreNodeId = 'planner' | 'rag_node' | 'sql_node' | 'tool_node' | 'chat_node' | 'synthesize'
+export type SafeguardNodeId = 'cache' | 'critic' | 'guard'
+export type GraphNodeId = CoreNodeId | SafeguardNodeId
 export type RouteTone = 'planner' | 'documents' | 'data' | 'tool' | 'chat' | 'synthesis'
 export type GraphNodeState = 'idle' | 'running' | 'done' | 'error' | 'skipped' | 'not_taken'
 export type GraphEdgeState = 'idle' | 'taken' | 'active'
@@ -25,7 +27,7 @@ export interface GraphNodeView extends GraphNodeSpec {
   reason: string | null
 }
 
-export const GRAPH_NODES: readonly GraphNodeSpec[] = [
+export const GRAPH_NODES: readonly (GraphNodeSpec & { id: CoreNodeId })[] = [
   { id: 'planner', label: 'Planner', tone: 'planner' },
   { id: 'rag_node', label: 'RAG', tone: 'documents' },
   { id: 'sql_node', label: 'SQL', tone: 'data' },
@@ -51,6 +53,25 @@ export const GRAPH_EDGES: readonly GraphEdgeSpec[] = [
   edge('tool_node', 'synthesize'),
   edge('sql_node', 'synthesize'),
   edge('chat_node', 'synthesize'),
+]
+
+export const SAFEGUARD_NODES: readonly (GraphNodeSpec & { id: SafeguardNodeId })[] = [
+  { id: 'cache', label: 'Cache', tone: 'synthesis' },
+  { id: 'critic', label: 'Critic', tone: 'documents' },
+  { id: 'guard', label: 'Guard', tone: 'synthesis' },
+]
+
+export const SAFEGUARD_STEPS: Record<SafeguardNodeId, readonly string[]> = {
+  cache: ['cache_hit', 'cache_miss'],
+  critic: ['critic_verdict', 'critic_retry'],
+  guard: ['guard_applied'],
+}
+
+export const SAFEGUARD_EDGES: readonly GraphEdgeSpec[] = [
+  edge('cache', 'planner'),
+  edge('rag_node', 'critic'),
+  edge('sql_node', 'critic'),
+  edge('synthesize', 'guard'),
 ]
 
 export const PART_NODES: Record<PlanPart, GraphNodeId> = { documents: 'rag_node', data: 'sql_node', tool: 'tool_node' }
@@ -85,7 +106,7 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-function nodeDetail(id: GraphNodeId, step: TraceStep): string | null {
+function nodeDetail(id: CoreNodeId, step: TraceStep): string | null {
   const output = step.output
   switch (id) {
     case 'planner':
@@ -123,7 +144,7 @@ function emptyState(
   return 'idle'
 }
 
-export function graphNodeViews(steps: TraceStep[], runStatus: RunStatus): GraphNodeView[] {
+function coreNodeViews(steps: TraceStep[], runStatus: RunStatus): GraphNodeView[] {
   const planned = plannedNodes(readPlan(steps))
   return GRAPH_NODES.map((spec) => {
     const nodeSteps = steps.filter((step) => step.node === spec.id && step.status !== 'skipped')
@@ -138,6 +159,54 @@ export function graphNodeViews(steps: TraceStep[], runStatus: RunStatus): GraphN
     const reason = latest.status === 'incomplete' ? 'The run ended before this step finished.' : error
     return { ...spec, state: stepState(latest), durationMs: latest.durationMs, detail: nodeDetail(spec.id, latest), reason }
   })
+}
+
+export function safeguardSteps(steps: TraceStep[], id: SafeguardNodeId): TraceStep[] {
+  return steps.filter((step) => SAFEGUARD_STEPS[id].includes(step.node))
+}
+
+function cacheDetail(found: TraceStep[]): string | null {
+  const hit = found.find((step) => step.node === 'cache_hit')
+  if (hit === undefined) return 'miss'
+  return hit.output.match === 'semantic' ? 'semantic hit' : 'hit'
+}
+
+function criticDetail(found: TraceStep[]): string | null {
+  const retries = found.filter((step) => step.node === 'critic_retry').length
+  if (retries > 0) return retries === 1 ? '1 retry' : `${retries} retries`
+  const verdict = found.findLast((step) => step.node === 'critic_verdict')
+  if (verdict === undefined) return null
+  if (typeof verdict.output.skipped === 'string') return 'skipped'
+  return verdict.output.grounded === true ? 'grounded' : 'not grounded'
+}
+
+function guardDetail(found: TraceStep[]): string | null {
+  const latest = found.at(-1)
+  if (latest === undefined) return null
+  if (latest.output.blocked === true) return 'blocked'
+  const scrubbed = latest.output.scrubbed
+  const total = scrubbed !== null && typeof scrubbed === 'object' ? Object.values(scrubbed).reduce<number>((sum, value) => sum + (typeof value === 'number' ? value : 0), 0) : 0
+  return total > 0 ? `${total} scrubbed` : null
+}
+
+const SAFEGUARD_DETAIL: Record<SafeguardNodeId, (found: TraceStep[]) => string | null> = {
+  cache: cacheDetail,
+  critic: criticDetail,
+  guard: guardDetail,
+}
+
+function safeguardViews(steps: TraceStep[]): GraphNodeView[] {
+  return SAFEGUARD_NODES.flatMap((spec) => {
+    const found = safeguardSteps(steps, spec.id)
+    const latest = found.find((step) => step.status === 'running') ?? found.at(-1)
+    if (latest === undefined) return []
+    const error = typeof latest.output.error === 'string' ? latest.output.error : null
+    return [{ ...spec, state: stepState(latest), durationMs: latest.durationMs, detail: SAFEGUARD_DETAIL[spec.id](found), reason: error }]
+  })
+}
+
+export function graphNodeViews(steps: TraceStep[], runStatus: RunStatus): GraphNodeView[] {
+  return [...coreNodeViews(steps, runStatus), ...safeguardViews(steps)]
 }
 
 function inferredParent(step: TraceStep, plan: PlanView | null): GraphNodeId {
@@ -169,9 +238,35 @@ function incomingSources(step: TraceStep, steps: TraceStep[], plan: PlanView | n
   return [inferredParent(step, plan)]
 }
 
+function safeguardEdgeStates(steps: TraceStep[]): Record<string, GraphEdgeState> {
+  const states: Record<string, GraphEdgeState> = {}
+  const ran = (node: string) => steps.some((step) => step.node === node && step.status !== 'skipped')
+  if (ran('cache_miss') && ran('planner')) states['cache->planner'] = 'taken'
+  for (const step of safeguardSteps(steps, 'critic')) {
+    if (step.parent === 'rag_node' || step.parent === 'sql_node') {
+      states[`${step.parent}->critic`] = step.status === 'running' ? 'active' : 'taken'
+    }
+  }
+  if (ran('guard_applied')) states['synthesize->guard'] = 'taken'
+  return states
+}
+
+function criticParents(steps: TraceStep[]): Set<string> {
+  return new Set(safeguardSteps(steps, 'critic').flatMap((step) => (step.parent === null ? [] : [step.parent])))
+}
+
+export function visibleEdges(steps: TraceStep[]): GraphEdgeSpec[] {
+  const present = new Set(safeguardViews(steps).map((view) => view.id))
+  const parents = criticParents(steps)
+  const shown = SAFEGUARD_EDGES.filter((spec) =>
+    spec.target === 'critic' ? parents.has(spec.source) : present.has(spec.source) || present.has(spec.target),
+  )
+  return [...GRAPH_EDGES, ...shown]
+}
+
 export function graphEdgeStates(steps: TraceStep[]): Record<string, GraphEdgeState> {
   const plan = readPlan(steps)
-  const states: Record<string, GraphEdgeState> = Object.fromEntries(GRAPH_EDGES.map((spec) => [spec.id, 'idle']))
+  const states: Record<string, GraphEdgeState> = Object.fromEntries(visibleEdges(steps).map((spec) => [spec.id, 'idle']))
   for (const step of steps) {
     if (step.status === 'skipped' || !isGraphNode(step.node) || step.node === 'planner') {
       continue
@@ -183,5 +278,5 @@ export function graphEdgeStates(steps: TraceStep[]): Record<string, GraphEdgeSta
       }
     }
   }
-  return states
+  return { ...states, ...safeguardEdgeStates(steps) }
 }

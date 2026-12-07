@@ -6,8 +6,9 @@ from langgraph.runtime import Runtime
 from app.agents.graph.nodes import PART_NODES, rag_handed_off, read_plan
 from app.agents.graph.runtime import GraphContext, GraphState
 from app.agents.planner.schema import Plan, PlanPart
-from app.agents.rag import source_header
+from app.agents.rag import sources_block
 from app.agents.trace import trace_step
+from app.agents.untrusted import UNTRUSTED_RULE
 from app.llm.types import ChatMessage, Tier
 from app.services.citations import map_citations
 
@@ -26,7 +27,7 @@ SYNTHESIS_PROMPT = (
     "- Use tool output as given.\n"
     "- If a part is listed as unavailable, say plainly which part could not be answered and why. Never fill "
     "that gap with guesses or outside facts.\n"
-    "Use Markdown for structure."
+    "Use Markdown for structure.\n" + UNTRUSTED_RULE
 )
 
 PART_TITLES: dict[PlanPart, str] = {"documents": "Documents", "data": "Data", "tool": "Tool"}
@@ -35,8 +36,7 @@ PART_TITLES: dict[PlanPart, str] = {"documents": "Documents", "data": "Data", "t
 def passages_section(ctx: GraphContext) -> str | None:
     if not ctx.output.sources:
         return None
-    blocks = [f"{source_header(source)}\n{source.content}" for source in ctx.output.sources]
-    return "Document passages:\n\n" + "\n\n".join(blocks)
+    return "Document passages:\n\n" + sources_block(ctx.output.sources)
 
 
 def data_section(ctx: GraphContext) -> str | None:

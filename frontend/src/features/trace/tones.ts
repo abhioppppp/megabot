@@ -80,6 +80,12 @@ export const NODE_LABELS: Record<string, string> = {
   answer: 'Summarise result',
   llm_call: 'LLM call',
   run_summary: 'Run summary',
+  cache_hit: 'Cache hit',
+  cache_miss: 'Cache miss',
+  critic_verdict: 'Critic verdict',
+  critic_retry: 'Critic retry',
+  guard_applied: 'Output guard',
+  summary_memory: 'Summary memory',
 }
 
 export const NODE_TONE: Record<string, RouteTone> = {
@@ -103,6 +109,12 @@ export const NODE_TONE: Record<string, RouteTone> = {
   synthesize: 'synthesis',
   llm_call: 'synthesis',
   run_summary: 'synthesis',
+  cache_hit: 'synthesis',
+  cache_miss: 'synthesis',
+  critic_verdict: 'documents',
+  critic_retry: 'documents',
+  guard_applied: 'synthesis',
+  summary_memory: 'chat',
 }
 
 export function nodeLabel(node: string): string {

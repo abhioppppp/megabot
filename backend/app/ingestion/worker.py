@@ -39,10 +39,17 @@ from app.ingestion.pool import ParserPool
 from app.ingestion.steps import DEFAULT_PIPELINE
 from app.llm.errors import QuotaExceeded
 from app.models.base import utc_now
+from app.services.answer_cache import invalidate_answers_for_document
 
 logger = structlog.get_logger(__name__)
 
 UtcClock = Callable[[], datetime]
+
+
+async def forget_cached_answers(session_factory: async_sessionmaker[AsyncSession], document_id: str) -> None:
+    async with session_factory() as session:
+        await invalidate_answers_for_document(session, document_id)
+        await session.commit()
 
 
 class JobFailed(Exception):
@@ -173,6 +180,7 @@ class IngestionWorker:
             await self._handle_failure(job, str(failure), failure.permanent)
             return
         await mark_done(self._session_factory, job, routing_outcome(context))
+        await forget_cached_answers(self._session_factory, job.document_id)
         logger.info("ingestion_job_done", job_id=job.id, document_id=job.document_id)
 
     async def _build_context(self, job: ClaimedJob) -> IngestionContext | None:

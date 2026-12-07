@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 
 import { TraceEdge, type TraceFlowEdge } from '@/features/trace/TraceEdge'
 import { TraceNode, type TraceFlowNode } from '@/features/trace/TraceNode'
-import { GRAPH_EDGES, graphEdgeStates, graphNodeViews, type GraphNodeId, type GraphNodeView } from '@/features/trace/traceGraph'
+import { graphEdgeStates, graphNodeViews, visibleEdges, type GraphNodeId, type GraphNodeView } from '@/features/trace/traceGraph'
 import type { RunStatus, TraceStep } from '@/features/trace/traceSteps'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 
@@ -15,9 +15,17 @@ const POSITIONS: Record<GraphNodeId, { x: number; y: number }> = {
   tool_node: { x: 200, y: 120 },
   chat_node: { x: 300, y: 120 },
   synthesize: { x: 150, y: 250 },
+  cache: { x: 0, y: 0 },
+  critic: { x: 0, y: 250 },
+  guard: { x: 300, y: 250 },
 }
 
-const SIDE_EDGES: ReadonlySet<string> = new Set(['rag_node->sql_node', 'tool_node->chat_node'])
+const SIDE_EDGES: ReadonlySet<string> = new Set([
+  'rag_node->sql_node',
+  'tool_node->chat_node',
+  'cache->planner',
+  'synthesize->guard',
+])
 const UNDER_EDGES: ReadonlySet<string> = new Set(['rag_node->chat_node'])
 
 interface EdgeHandles {
@@ -40,7 +48,7 @@ function toNodes(views: GraphNodeView[]): TraceFlowNode[] {
 
 function toEdges(steps: TraceStep[], reducedMotion: boolean): TraceFlowEdge[] {
   const states = graphEdgeStates(steps)
-  return GRAPH_EDGES.map((spec) => {
+  return visibleEdges(steps).map((spec) => {
     const state = states[spec.id] ?? 'idle'
     return {
       id: spec.id,
