@@ -14,7 +14,7 @@ interface ModeOption {
 }
 
 const MODE_OPTIONS: readonly ModeOption[] = [
-  { value: 'auto', label: 'Auto', hint: 'Megabot decides how to answer', icon: Sparkles, tone: 'text-violet-soft' },
+  { value: 'auto', label: 'Auto', hint: 'GenWorksBot decides how to answer', icon: Sparkles, tone: 'text-violet-soft' },
   { value: 'chat', label: 'Chat', hint: 'Answer without your files', icon: MessageSquare, tone: 'text-route-chat' },
   { value: 'documents', label: 'Docs', hint: 'Answer from your documents with citations', icon: FileSearch, tone: 'text-route-documents' },
   { value: 'data', label: 'Data', hint: 'Query your tables with SQL', icon: Database, tone: 'text-route-data' },

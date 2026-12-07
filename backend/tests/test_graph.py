@@ -13,8 +13,10 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.graph.builder import ChatGraph, compile_graph, run_turn
+from app.agents.graph.nodes import CHAT_SYSTEM_PROMPT
 from app.agents.graph.runtime import GraphContext, GraphDependencies, GraphState
 from app.agents.planner.schema import Plan, ToolCallRequest
+from app.agents.rag import NO_ANSWER_MESSAGE
 from app.agents.tools.echo import build_default_registry
 from app.agents.tools.selection import ToolChoice
 from app.api.dependencies import (
@@ -27,7 +29,7 @@ from app.core.config import Settings
 from app.core.security import create_access_token
 from app.db.migrations import upgrade_database
 from app.db.session import build_engine, build_session_factory
-from app.llm.errors import StructuredOutputError
+from app.llm.errors import AllModelsFailed, FailedAttempt, StructuredOutputError
 from app.llm.types import ChatMessage, LLMResult, StructuredResult, Tier
 from app.main import create_app
 from app.schemas.threads import ChatMode
@@ -80,6 +82,7 @@ class ScriptedAnswers:
 @dataclass
 class FakeRetrieval:
     fail: bool = False
+    empty: bool = False
     searches: list[str] = field(default_factory=list)
 
     async def hybrid_search(
@@ -88,6 +91,8 @@ class FakeRetrieval:
         self.searches.append(query)
         if self.fail:
             raise RuntimeError("vector index unavailable")
+        if self.empty:
+            return HybridResult([], 0, 0, 1, 0, True)
         hit = FusedHit(1, None, "doc-usa", 1, 1, 0.1, 1.0)
         return HybridResult([hit], 1, 1, 1, 0, True)
 
@@ -345,6 +350,55 @@ async def test_plan_event_reports_dropped_parts_and_fallback(harness: GraphHarne
 
     assert harness.plan_event()["fallback_used"] is True
     assert harness.plan_event()["plan"]["route"] == "sql"
+
+
+def trace_ends(harness: GraphHarness) -> dict[str, dict[str, Any]]:
+    return {
+        payload["node"]: payload
+        for kind, payload in harness.emitter.events
+        if kind == "trace" and payload["status"] == "end"
+    }
+
+
+async def test_auto_mode_hands_off_to_chat_when_documents_have_nothing_relevant(harness: GraphHarness) -> None:
+    harness.structured.replies = [Plan(route="rag", reason="You have documents.")]
+    harness.retrieval.empty = True
+
+    state, context = await harness.turn("Explain the uncertainty principle")
+
+    assert [node for node, status in harness.node_order() if status == "end"] == ["rag_node", "chat_node"]
+    assert len(harness.answers.prompts) == 1
+    assert harness.answers.prompts[0][0]["content"] == CHAT_SYSTEM_PROMPT
+    assert context.output.text() == "Final answer [1]."
+    assert context.output.citations == []
+    ends = trace_ends(harness)
+    assert ends["rag_node"]["data"]["handoff"] == "chat_node"
+    assert ends["rag_node"]["data"]["reason"] == "no relevant sources"
+    assert ends["chat_node"]["parent_node"] == "rag_node"
+    assert ends["synthesize"]["data"]["chat_requests"] == 0
+    assert state["errors"] == []
+
+
+async def test_documents_mode_still_says_when_nothing_relevant_was_found(harness: GraphHarness) -> None:
+    harness.retrieval.empty = True
+
+    _, context = await harness.turn("Explain the uncertainty principle", mode="documents")
+
+    assert harness.answers.prompts == []
+    assert context.output.text() == NO_ANSWER_MESSAGE
+    assert [node for node, status in harness.node_order() if status == "end"] == ["rag_node"]
+
+
+async def test_a_general_question_goes_to_chat_when_the_planner_is_down(harness: GraphHarness) -> None:
+    harness.structured.replies = [AllModelsFailed([FailedAttempt("test/router-a:free", "HTTP 404")])]
+
+    _, context = await harness.turn("Can you explain the Thomas write rule in a DBMS?")
+
+    event = harness.plan_event()
+    assert event["source"] == "fallback" and event["plan"]["route"] == "chat"
+    assert harness.retrieval.searches == []
+    assert harness.answers.prompts[0][0]["content"] == CHAT_SYSTEM_PROMPT
+    assert context.output.text() == "Final answer [1]."
 
 
 async def test_tools_mode_without_a_matching_tool_falls_back_to_chat(harness: GraphHarness) -> None:
