@@ -3,6 +3,7 @@ from typing import Any
 import structlog
 from langgraph.runtime import Runtime
 
+from app.agents.graph.critic_loop import AnsweredFromDocuments, review_answer
 from app.agents.graph.runtime import ChatMode, GraphContext, GraphState
 from app.agents.planner.catalog import build_catalog
 from app.agents.planner.planner import decide_plan
@@ -32,6 +33,7 @@ from app.agents.tools.extras import tool_extra
 from app.agents.tools.registry import ToolContext
 from app.agents.tools.selection import select_tool
 from app.agents.trace import TraceEvent, emit_trace, trace_step
+from app.agents.untrusted import wrap_source
 from app.llm.types import ChatMessage, Tier
 from app.services.citations import NumberedSource
 
@@ -98,7 +100,7 @@ async def automatic_decision(state: GraphState, ctx: GraphContext) -> PlanDecisi
     catalog = await build_catalog(
         ctx.deps.session_factory, state["user_id"], ctx.deps.registry, settings.planner_columns_per_table
     )
-    history = state.get("history") or ctx.history
+    history = ctx.history if ctx.history_from_request else state.get("history") or ctx.history
     return await decide_plan(
         ctx.deps.structured,
         ctx.deps.registry,
@@ -143,12 +145,19 @@ def hands_off_to_chat(state: GraphState) -> bool:
     return state.get("mode_override", "auto") == "auto"
 
 
-async def answer_or_hand_off(state: GraphState, ctx: GraphContext, agent: RagContext) -> RagState | None:
+async def answer_or_hand_off(
+    state: GraphState, ctx: GraphContext, agent: RagContext
+) -> AnsweredFromDocuments | None:
     rag_state = await gather_sources(agent, turn_query(state), state["user_id"], ctx.document_ids)
     if rag_state.no_sources_reason is not None:
-        return None if hands_off_to_chat(state) else await answer_without_sources_state(agent, rag_state)
+        if hands_off_to_chat(state):
+            return None
+        return AnsweredFromDocuments(agent, await answer_without_sources_state(agent, rag_state))
     await generate(agent, rag_state)
-    return rag_state
+    answered = AnsweredFromDocuments(agent, rag_state)
+    if ctx.deps.settings.critic_enabled:
+        return await review_answer(ctx, answered, turn_query(state))
+    return answered
 
 
 async def answer_without_sources_state(agent: RagContext, rag_state: RagState) -> RagState:
@@ -164,10 +173,11 @@ def chat_handoff_result(agent: RagContext) -> dict[str, Any]:
 
 async def answer_from_documents(state: GraphState, ctx: GraphContext) -> dict[str, Any]:
     agent = rag_context(ctx, ctx.output.parts)
-    rag_state = await answer_or_hand_off(state, ctx, agent)
-    if rag_state is None:
+    answered = await answer_or_hand_off(state, ctx, agent)
+    if answered is None:
         return chat_handoff_result(agent)
-    ctx.output.citations = agent.citations()
+    rag_state = answered.state
+    ctx.output.citations = answered.agent.citations()
     ctx.output.sources = rag_state.sources
     result = {"sources": source_summary(rag_state.sources), "reason": rag_state.no_sources_reason}
     return {"doc_result": result, "answered": True}
@@ -198,7 +208,7 @@ def passages_for_sql(sources: list[NumberedSource], max_characters: int) -> str 
     blocks: list[str] = []
     used = 0
     for source in sources:
-        block = f"[{source.n}] {source.filename}: {source.content[:PASSAGE_CONTEXT_CHARACTERS]}"
+        block = wrap_source(source.n, source.filename, source.content[:PASSAGE_CONTEXT_CHARACTERS])
         if blocks and used + len(block) > max_characters:
             break
         blocks.append(block[:max_characters])

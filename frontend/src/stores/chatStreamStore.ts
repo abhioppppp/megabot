@@ -26,6 +26,7 @@ interface ChatStreamState {
   attachThread: (threadId: string) => void
   setRunId: (runId: string) => void
   appendToken: (text: string) => void
+  resetAnswer: () => void
   setSaved: (citations: Citation[], extra: SqlResultExtra | null, tool: ToolResultExtra | null) => void
   fail: (error: ChatStreamError) => void
   finish: () => void
@@ -70,6 +71,7 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
   attachThread: (threadId) => set({ threadId }),
   setRunId: (runId) => set({ runId }),
   appendToken: (text) => set((state) => ({ assistantText: state.assistantText + text })),
+  resetAnswer: () => set({ assistantText: '' }),
   setSaved: (citations, extra, tool) => set({ citations, extra, tool }),
   fail: (error) => set({ error }),
   finish: () => set({ status: 'finished', controller: null, finishedAt: Date.now() }),

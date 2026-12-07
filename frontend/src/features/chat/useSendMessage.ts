@@ -70,6 +70,8 @@ function applyEvent(event: ChatEvent): boolean {
   const store = useChatStreamStore.getState()
   if (event.type === 'token') {
     store.appendToken(event.payload.text)
+  } else if (event.type === 'answer_reset') {
+    store.resetAnswer()
   } else if (event.type === 'trace') {
     recordLiveTrace(event.seq, event.payload)
   } else if (event.type === 'message_saved') {

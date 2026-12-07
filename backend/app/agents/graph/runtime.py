@@ -57,6 +57,7 @@ class TurnOutput:
     sources: list[NumberedSource] = field(default_factory=list)
     data_table: str | None = None
     route: str | None = None
+    critic_grounded: bool | None = None
 
     def text(self) -> str:
         return "".join(self.parts)
@@ -69,6 +70,7 @@ class GraphContext:
     history: list[ChatMessage]
     document_ids: list[str] | None = None
     output: TurnOutput = field(default_factory=TurnOutput)
+    history_from_request: bool = False
 
     async def emit_token(self, text: str) -> None:
         self.output.parts.append(text)

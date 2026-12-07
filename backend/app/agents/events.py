@@ -13,7 +13,7 @@ from app.llm.telemetry import LLMCallRecord
 from app.llm.types import MonotonicClock
 from app.models import TraceEvent
 
-EventType = Literal["token", "message_saved", "error", "done", "trace"]
+EventType = Literal["token", "message_saved", "error", "done", "trace", "answer_reset"]
 
 BUFFERED_EVENT_TYPES: frozenset[EventType] = frozenset({"token"})
 LLM_CALL_NODE = "llm_call"

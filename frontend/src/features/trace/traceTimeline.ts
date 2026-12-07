@@ -21,6 +21,11 @@ export type TimelineItem =
   | { kind: 'llm'; key: string; step: TraceStep }
   | { kind: 'skipped'; key: string; step: TraceStep }
   | { kind: 'summary'; key: string; step: TraceStep }
+  | { kind: 'cache'; key: string; step: TraceStep }
+  | { kind: 'critic_verdict'; key: string; step: TraceStep }
+  | { kind: 'critic_retry'; key: string; step: TraceStep }
+  | { kind: 'guard'; key: string; step: TraceStep }
+  | { kind: 'memory'; key: string; step: TraceStep }
   | { kind: 'step'; key: string; step: TraceStep }
 
 interface ContextSource {
@@ -92,6 +97,11 @@ function simpleItem(step: TraceStep): TimelineItem {
   if (step.node === LLM_CALL_NODE) return { kind: 'llm', key, step }
   if (step.node === RUN_SUMMARY_NODE) return { kind: 'summary', key, step }
   if (step.node === 'tool_node') return { kind: 'tool', key, step }
+  if (step.node === 'cache_hit' || step.node === 'cache_miss') return { kind: 'cache', key, step }
+  if (step.node === 'critic_verdict') return { kind: 'critic_verdict', key, step }
+  if (step.node === 'critic_retry') return { kind: 'critic_retry', key, step }
+  if (step.node === 'guard_applied') return { kind: 'guard', key, step }
+  if (step.node === 'summary_memory') return { kind: 'memory', key, step }
   return { kind: 'step', key, step }
 }
 

@@ -232,6 +232,9 @@ class RetrievalService:
             rows = await session.execute(scoped_text(keyword_search_sql(document_ids), document_ids), parameters)
             return [KeywordHit(int(row[0]), row[1], str(row[2]), float(row[3])) for row in rows]
 
+    async def embed_query(self, query: str) -> EmbeddingResult:
+        return await self._embedder.embed_texts([query])
+
     async def hybrid_search(
         self, query: str, k: int, user_id: str, document_ids: Sequence[str] | None = None
     ) -> HybridResult:
