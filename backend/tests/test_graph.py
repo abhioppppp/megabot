@@ -17,7 +17,8 @@ from app.agents.graph.nodes import CHAT_SYSTEM_PROMPT
 from app.agents.graph.runtime import GraphContext, GraphDependencies, GraphState
 from app.agents.planner.schema import Plan, ToolCallRequest
 from app.agents.rag import NO_ANSWER_MESSAGE
-from app.agents.tools.echo import build_default_registry
+from app.agents.tools.defaults import build_local_registry
+from app.agents.tools.registry import ToolRegistry
 from app.agents.tools.selection import ToolChoice
 from app.api.dependencies import (
     get_chat_gateway,
@@ -44,6 +45,7 @@ from tests.test_sql_agent import (
     plan_reply,
     seed_data,
 )
+from tests.tool_fakes import build_echo_registry
 
 PASSAGE = "The North region is run by presidents Ada and Grace."
 
@@ -110,6 +112,7 @@ class GraphHarness:
     retrieval: FakeRetrieval
     graph: ChatGraph
     emitter: RecordingEmitter = field(default_factory=RecordingEmitter)
+    registry: ToolRegistry = field(default_factory=build_echo_registry)
 
     def deps(self) -> GraphDependencies:
         return GraphDependencies(
@@ -119,7 +122,7 @@ class GraphHarness:
             retrieval=cast(Any, self.retrieval),
             session_factory=build_session_factory(self.engine),
             settings=self.settings,
-            registry=build_default_registry(),
+            registry=self.registry,
         )
 
     async def turn(
@@ -222,7 +225,12 @@ async def test_tool_route_runs_the_validated_call_then_synthesizes(harness: Grap
 
     state, _ = await harness.turn("Echo ping")
 
-    assert state["tool_result"] == {"tool": "echo", "args": {"text": "ping"}, "output": {"text": "ping"}}
+    tool_result = state["tool_result"] or {}
+    assert {key: tool_result[key] for key in ("tool", "args", "output")} == {
+        "tool": "echo",
+        "args": {"text": "ping"},
+        "output": {"text": "ping"},
+    }
     assert len(harness.answers.prompts) == 1
     assert 'Tool echo was called with {"text": "ping"}' in harness.answers.prompts[0][1]["content"]
 
@@ -507,3 +515,43 @@ def test_auto_mode_endpoint_plans_routes_and_forgets_deleted_threads(
 
     with sqlite3.connect(graph_settings.checkpoints_db_path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM checkpoints WHERE thread_id = ?", (thread_id,)).fetchone()[0] == 0
+
+
+async def test_a_chart_tool_call_is_kept_for_the_message_and_traced(harness: GraphHarness) -> None:
+    harness.registry = build_local_registry(harness.settings)
+    chart_call = ToolCallRequest(
+        tool="make_chart", args={"table": "ds_alice_sales", "x_column": "region", "y_column": "revenue"}
+    )
+    harness.structured.replies = [Plan(route="tool", tool_call=chart_call)]
+
+    _, context = await harness.turn("Show sales by region as a bar chart")
+
+    tool_extra = context.output.tool_extra
+    assert tool_extra is not None and tool_extra.chart is not None
+    assert [(point.label, point.value) for point in tool_extra.chart.data] == [("North", 150.0), ("South", 80.5)]
+    traced = harness.emitter.trace_end("tool_node")
+    assert traced["tool"] == "make_chart"
+    assert traced["args"]["table"] == "ds_alice_sales"
+    assert traced["output"]["type"] == "chart"
+    assert isinstance(traced["elapsed_ms"], int)
+    assert len(harness.answers.prompts) == 1
+
+
+async def test_a_failing_tool_does_not_block_the_other_parts_of_a_hybrid_run(harness: GraphHarness) -> None:
+    harness.registry = build_local_registry(harness.settings)
+    plan = Plan(
+        route="hybrid",
+        combine=["documents", "tool"],
+        tool_call=ToolCallRequest(tool="calculator", args={"expression": "1 / 0"}),
+    )
+    harness.structured.replies = [plan]
+
+    state, context = await harness.turn("Who runs North, and what is 1 divided by 0?")
+
+    assert len(harness.answers.prompts) == 1
+    material = harness.answers.prompts[0][1]["content"]
+    assert PASSAGE in material
+    assert "Unavailable parts:\n- Tool: the tool calculator failed: division by zero" in material
+    assert state["tool_result"] is not None and state["tool_result"]["error"] == "division by zero"
+    assert context.output.tool_extra is None
+    assert [citation.n for citation in context.output.citations] == [1]

@@ -9,7 +9,7 @@ from app.agents.tools.registry import ToolRegistry
 from app.agents.trace import TraceEmitter
 from app.core.config import Settings
 from app.llm.types import ChatMessage
-from app.schemas.threads import ChatMode, Citation, SqlResultExtra
+from app.schemas.threads import ChatMode, Citation, SqlResultExtra, ToolResultExtra
 from app.services.citations import NumberedSource
 from app.services.retrieval import RetrievalService
 
@@ -53,6 +53,7 @@ class TurnOutput:
     parts: list[str] = field(default_factory=list)
     citations: list[Citation] = field(default_factory=list)
     extra: SqlResultExtra | None = None
+    tool_extra: ToolResultExtra | None = None
     sources: list[NumberedSource] = field(default_factory=list)
     data_table: str | None = None
     route: str | None = None

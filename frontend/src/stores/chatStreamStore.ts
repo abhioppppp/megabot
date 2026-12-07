@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import type { Citation, SqlResultExtra } from '@/features/chat/chatApi'
+import type { Citation, SqlResultExtra, ToolResultExtra } from '@/features/chat/chatApi'
 
 export interface ChatStreamError {
   code: string
@@ -17,6 +17,7 @@ interface ChatStreamState {
   assistantText: string
   citations: Citation[]
   extra: SqlResultExtra | null
+  tool: ToolResultExtra | null
   status: StreamStatus
   error: ChatStreamError | null
   controller: AbortController | null
@@ -25,7 +26,7 @@ interface ChatStreamState {
   attachThread: (threadId: string) => void
   setRunId: (runId: string) => void
   appendToken: (text: string) => void
-  setSaved: (citations: Citation[], extra: SqlResultExtra | null) => void
+  setSaved: (citations: Citation[], extra: SqlResultExtra | null, tool: ToolResultExtra | null) => void
   fail: (error: ChatStreamError) => void
   finish: () => void
   stop: () => void
@@ -40,6 +41,7 @@ const IDLE_STATE = {
   assistantText: '',
   citations: [] as Citation[],
   extra: null as SqlResultExtra | null,
+  tool: null as ToolResultExtra | null,
   status: 'idle' as StreamStatus,
   error: null,
   controller: null,
@@ -58,6 +60,7 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
       assistantText: '',
       citations: [],
       extra: null,
+      tool: null,
       status: 'streaming',
       error: null,
       controller,
@@ -67,11 +70,11 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
   attachThread: (threadId) => set({ threadId }),
   setRunId: (runId) => set({ runId }),
   appendToken: (text) => set((state) => ({ assistantText: state.assistantText + text })),
-  setSaved: (citations, extra) => set({ citations, extra }),
+  setSaved: (citations, extra, tool) => set({ citations, extra, tool }),
   fail: (error) => set({ error }),
   finish: () => set({ status: 'finished', controller: null, finishedAt: Date.now() }),
   stop: () => get().controller?.abort(),
-  clearDraft: () => set({ pendingUserText: null, runId: null, assistantText: '', citations: [], extra: null }),
+  clearDraft: () => set({ pendingUserText: null, runId: null, assistantText: '', citations: [], extra: null, tool: null }),
   reset: () => {
     get().controller?.abort()
     set(IDLE_STATE)

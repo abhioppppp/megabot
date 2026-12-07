@@ -10,9 +10,9 @@ from app.models.base import insertion_order
 from app.schemas.threads import (
     Citation,
     MessageResponse,
-    SqlResultExtra,
     ThreadResponse,
 )
+from app.services.message_extra import unpack_extra
 
 THREAD_TITLE_LENGTH = 50
 
@@ -26,12 +26,14 @@ def to_thread_response(thread: Thread) -> ThreadResponse:
 
 
 def to_message_response(message: Message) -> MessageResponse:
+    extra, tool = unpack_extra(message.extra)
     return MessageResponse(
         id=message.id,
         role=to_message_role(message.role),
         content=message.content,
         citations=[Citation.model_validate(item) for item in message.citations or []],
-        extra=SqlResultExtra.model_validate(message.extra) if message.extra else None,
+        extra=extra,
+        tool=tool,
         created_at=message.created_at,
     )
 

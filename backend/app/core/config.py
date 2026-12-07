@@ -101,13 +101,29 @@ class Settings(BaseSettings):
     planner_columns_per_table: int = 12
     graph_history_messages: int = 20
     hybrid_document_context_characters: int = 3000
+    tool_timeout_seconds: float = 8.0
+    tool_output_max_characters: int = 4000
+    wikipedia_enabled: bool = True
+    wikipedia_contact: str = ""
+    github_mcp_enabled: bool = False
+    github_mcp_command: str = ""
+    github_mcp_args: ModelList = ["stdio", "--read-only"]
+    github_mcp_tools: ModelList = [
+        "get_me",
+        "search_repositories",
+        "list_branches",
+        "list_commits",
+        "get_file_contents",
+    ]
+    github_mcp_startup_timeout_seconds: float = 20.0
+    github_token: str = ""
 
     @field_validator("data_dir")
     @classmethod
     def resolve_against_repo_root(cls, value: Path) -> Path:
         return value if value.is_absolute() else (REPO_ROOT / value).resolve()
 
-    @field_validator("router_models", "answer_models", mode="before")
+    @field_validator("router_models", "answer_models", "github_mcp_args", "github_mcp_tools", mode="before")
     @classmethod
     def parse_model_list(cls, value: Any) -> Any:
         return split_model_list(value)

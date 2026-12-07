@@ -1,6 +1,6 @@
-import { Database, FileText, Wrench } from 'lucide-react'
+import { Database, ExternalLink, FileText, Wrench } from 'lucide-react'
 
-import type { Citation, SqlResultExtra } from '@/features/chat/chatApi'
+import type { Citation, SqlResultExtra, WebLink } from '@/features/chat/chatApi'
 import type { OpenSource } from '@/features/chat/Citations'
 import { sourceLabel } from '@/features/chat/retrievalOptions'
 import { describeValue } from '@/features/trace/format'
@@ -14,6 +14,7 @@ interface SourceChipsProps {
   citations: Citation[]
   extra: SqlResultExtra | null
   tools: ToolCallChip[]
+  links?: WebLink[]
   openSource: OpenSource
 }
 
@@ -25,9 +26,9 @@ function argumentsText(args: Record<string, unknown>): string {
     .join(', ')
 }
 
-export function SourceChips({ citations, extra, tools, openSource }: SourceChipsProps) {
+export function SourceChips({ citations, extra, tools, links = [], openSource }: SourceChipsProps) {
   const ordered = [...citations].sort((left, right) => left.n - right.n)
-  if (ordered.length === 0 && extra === null && tools.length === 0) {
+  if (ordered.length === 0 && extra === null && tools.length === 0 && links.length === 0) {
     return null
   }
   return (
@@ -54,6 +55,21 @@ export function SourceChips({ citations, extra, tools, openSource }: SourceChips
           </span>
         </li>
       )}
+      {links.map((link) => (
+        <li key={`link-${link.url}`} className="max-w-full">
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={link.url}
+            className={`${CHIP} border-route-tool/40 bg-route-tool/10 text-route-tool hover:bg-route-tool/20`}
+          >
+            <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">{link.title}</span>
+            <span className="sr-only">(opens Wikipedia in a new tab)</span>
+          </a>
+        </li>
+      ))}
       {tools.map((tool) => (
         <li key={`tool-${tool.tool}`} className="max-w-full">
           <span title={argumentsText(tool.args)} className={`${CHIP} border-route-tool/40 bg-route-tool/10 text-route-tool`}>
