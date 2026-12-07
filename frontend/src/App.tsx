@@ -13,6 +13,7 @@ import { DocumentsPage } from '@/features/documents/DocumentsPage'
 import { GuestOnly } from '@/features/auth/GuestOnly'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { SettingsPage } from '@/features/settings/SettingsPage'
 
 const queryClient = new QueryClient()
 
@@ -45,6 +46,7 @@ function AppRoutes() {
         <Route index element={<ChatPage />} />
         <Route path="c/:threadId" element={<ChatPage />} />
         <Route path="documents" element={<DocumentsPage />} />
+        <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

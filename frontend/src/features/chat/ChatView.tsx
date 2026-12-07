@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 
-import type { Citation, ChatMessage, RetrievalOptions, SqlResultExtra } from '@/features/chat/chatApi'
+import type { Citation, ChatMessage, RetrievalOptions, SqlResultExtra, ToolResultExtra } from '@/features/chat/chatApi'
 import { ChatNotice } from '@/features/chat/ChatNotice'
 import { Composer } from '@/features/chat/Composer'
 import { MessageList, type DisplayMessage } from '@/features/chat/MessageList'
@@ -49,6 +49,7 @@ function useThreadStream(threadId: string | undefined) {
       assistantText: state.assistantText,
       citations: state.citations,
       extra: state.extra,
+      tool: state.tool,
       status: state.status,
       error: state.error,
       finishedAt: state.finishedAt,
@@ -69,6 +70,7 @@ function toDisplayMessages(saved: ChatMessage[]): DisplayMessage[] {
     content: message.content,
     citations: message.citations,
     extra: message.extra,
+    tool: message.tool ?? null,
   }))
 }
 
@@ -77,6 +79,7 @@ interface DraftInput {
   assistantText: string
   citations: Citation[]
   extra: SqlResultExtra | null
+  tool: ToolResultExtra | null
   runId: string | null
   streaming: boolean
 }
@@ -94,6 +97,7 @@ function draftMessages(draft: DraftInput): DisplayMessage[] {
     content: draft.pendingUserText,
     citations: [],
     extra: null,
+    tool: null,
   }
   if (draft.assistantText === '' && !draft.streaming && draft.runId === null) {
     return [user]
@@ -107,6 +111,7 @@ function draftMessages(draft: DraftInput): DisplayMessage[] {
     content: draft.assistantText,
     citations: draft.citations,
     extra: draft.extra,
+    tool: draft.tool,
   }
   return [user, assistant]
 }
@@ -133,6 +138,7 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
       assistantText: stream.assistantText,
       citations: stream.citations,
       extra: stream.extra,
+      tool: stream.tool,
       runId: stream.runId,
       streaming: isStreaming,
     })
@@ -145,6 +151,7 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
     stream.assistantText,
     stream.citations,
     stream.extra,
+    stream.tool,
     stream.runId,
   ])
 

@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Plus } from 'lucide-react'
-import { useNavigate } from 'react-router'
+import { LogOut, Plus, Settings } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
 
 import { HealthSummary } from '@/components/HealthBadges'
 import { BrandMark } from '@/components/layout/BrandMark'
 import { QuotaBar } from '@/components/layout/QuotaBar'
 import { SidebarDocuments } from '@/components/layout/SidebarDocuments'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { ThreadList } from '@/features/chat/ThreadList'
 import { useAuthStore } from '@/stores/authStore'
 import { useChatStreamStore } from '@/stores/chatStreamStore'
@@ -29,7 +29,7 @@ function NewChatButton({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-function AccountPanel() {
+function AccountPanel({ onNavigate }: { onNavigate?: () => void }) {
   const email = useAuthStore((state) => state.user?.email)
   const logout = useAuthStore((state) => state.logout)
   const resetStream = useChatStreamStore((state) => state.reset)
@@ -50,6 +50,15 @@ function AccountPanel() {
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={email}>
           {email}
         </span>
+        <Link
+          to="/settings"
+          onClick={onNavigate}
+          aria-label="Settings"
+          title="Settings"
+          className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+        >
+          <Settings />
+        </Link>
         <Button variant="ghost" size="icon-sm" onClick={handleLogout} aria-label="Log out" title="Log out">
           <LogOut />
         </Button>
@@ -69,7 +78,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <SidebarDocuments onNavigate={onNavigate} />
       <div className="grid gap-3 border-t border-glass-border pt-3">
         <QuotaBar />
-        <AccountPanel />
+        <AccountPanel onNavigate={onNavigate} />
       </div>
     </div>
   )
