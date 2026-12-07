@@ -17,6 +17,7 @@ from app.schemas.documents import (
     UploadDocumentsRequest,
     UploadDocumentsResponse,
 )
+from app.services.answer_cache import invalidate_user_answers
 from app.services.documents import (
     DocumentBusy,
     delete_document,
@@ -39,6 +40,11 @@ def document_busy(error: DocumentBusy) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
 
 
+async def forget_cached_answers(session: SessionDependency, user_id: str) -> None:
+    await invalidate_user_answers(session, user_id)
+    await session.commit()
+
+
 @router.post("", response_model=UploadDocumentsResponse)
 async def upload(
     request: Annotated[UploadDocumentsRequest, File()],
@@ -54,6 +60,7 @@ async def upload(
         )
     results = await upload_documents(session, settings, user.id, request.files)
     if any(result.outcome == "created" for result in results):
+        await forget_cached_answers(session, user.id)
         signal.notify()
     return UploadDocumentsResponse(results=results)
 
@@ -99,6 +106,7 @@ async def remove_document(
         raise document_busy(error) from error
     if not deleted:
         raise document_not_found()
+    await forget_cached_answers(session, user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -116,6 +124,7 @@ async def reindex(
         raise document_busy(error) from error
     if not found:
         raise document_not_found()
+    await forget_cached_answers(session, user.id)
     signal.notify()
     document = await read_document(session, user.id, document_id)
     if document is None:

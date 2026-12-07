@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleSlash, PlugZap, Wrench, XCircle } from 'lucide-react'
 
+import { FeatureFlagsSection } from '@/features/settings/FeatureFlagsSection'
 import { useIntegrations, type IntegrationState, type IntegrationStatus } from '@/features/settings/settingsApi'
 
 const STATE_STYLES: Record<IntegrationState, { label: string; className: string; Icon: typeof CheckCircle2 }> = {
@@ -93,7 +94,7 @@ export function SettingsPage() {
         <div>
           <h1 className="text-xl font-semibold">Settings</h1>
           <p className="text-sm text-muted-foreground">
-            Integrations are configured in the server's .env file. This page shows whether each one started.
+            Integrations and feature flags are configured in the server's .env file. This page shows what is running.
           </p>
         </div>
         <section aria-labelledby="settings-integrations" className="grid gap-3">
@@ -101,6 +102,12 @@ export function SettingsPage() {
             Integrations
           </h2>
           <IntegrationsSection />
+        </section>
+        <section aria-labelledby="settings-flags" className="grid gap-3">
+          <h2 id="settings-flags" className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
+            Feature flags
+          </h2>
+          <FeatureFlagsSection />
         </section>
       </div>
     </div>

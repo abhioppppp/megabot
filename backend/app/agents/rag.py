@@ -5,6 +5,7 @@ from typing import Protocol
 from pydantic import BaseModel, Field
 
 from app.agents.trace import TraceEmitter, trace_step
+from app.agents.untrusted import UNTRUSTED_RULE, wrap_source
 from app.core.config import Settings
 from app.llm.errors import LLMError
 from app.llm.types import ChatMessage, StructuredResult, Tier
@@ -27,7 +28,9 @@ RAG_SYSTEM_PROMPT = (
     "You are GenWorksBot. Answer the user's latest question using only the numbered sources below. "
     "After every statement that uses a source, cite it with its number in square brackets, like [1] or [2][3]. "
     "Only cite numbers that appear in the sources. If the sources do not contain the answer, say that the "
-    "documents do not cover it instead of guessing. Use Markdown for structure.\n\nSources:\n\n"
+    "documents do not cover it instead of guessing. Use Markdown for structure.\n\n"
+    + UNTRUSTED_RULE
+    + "\n\nSources:\n\n"
 )
 
 RERANK_PROMPT = (
@@ -215,10 +218,18 @@ def parent_sources(hits: Sequence[FusedHit], chunks: dict[int, SourceChunk]) -> 
     return sources
 
 
-def source_header(source: NumberedSource) -> str:
+def source_label(source: NumberedSource) -> str:
     location = f", page {source.page}" if source.page is not None else ""
     heading = f" - {' > '.join(source.heading_path)}" if source.heading_path else ""
-    return f"[{source.n}] {source.filename}{location}{heading}"
+    return f"{source.filename}{location}{heading}"
+
+
+def source_header(source: NumberedSource) -> str:
+    return f"[{source.n}] {source_label(source)}"
+
+
+def wrapped_source(source: NumberedSource) -> str:
+    return wrap_source(source.n, source_label(source), source.content)
 
 
 def fit_to_budget(sources: list[NumberedSource], token_budget: int) -> tuple[list[NumberedSource], int]:
@@ -254,12 +265,14 @@ async def build_context(ctx: RagContext, state: RagState, hits: list[FusedHit]) 
 
 
 def sources_block(sources: Sequence[NumberedSource]) -> str:
-    return "\n\n".join(f"{source_header(source)}\n{source.content}" for source in sources)
+    return "\n\n".join(wrapped_source(source) for source in sources)
 
 
-def build_rag_prompt(history: Sequence[ChatMessage], query: str, sources: Sequence[NumberedSource]) -> list[ChatMessage]:
+def build_rag_prompt(
+    history: Sequence[ChatMessage], query: str, sources: Sequence[NumberedSource], instruction: str = ""
+) -> list[ChatMessage]:
     return [
-        {"role": "system", "content": RAG_SYSTEM_PROMPT + sources_block(sources)},
+        {"role": "system", "content": RAG_SYSTEM_PROMPT + sources_block(sources) + instruction},
         *history,
         {"role": "user", "content": query},
     ]
@@ -271,9 +284,10 @@ async def close_stream(iterator: AsyncIterator[str]) -> None:
         await aclose()
 
 
-async def generate(ctx: RagContext, state: RagState) -> None:
+async def generate(ctx: RagContext, state: RagState, instruction: str = "") -> None:
     async with trace_step(ctx.run, "generation", {"tier": ANSWER_TIER, "sources": len(state.sources)}) as step:
-        deltas = aiter(ctx.deps.gateway.chat_stream(build_rag_prompt(ctx.history, state.query, state.sources), ANSWER_TIER))
+        prompt = build_rag_prompt(ctx.history, state.query, state.sources, instruction)
+        deltas = aiter(ctx.deps.gateway.chat_stream(prompt, ANSWER_TIER))
         try:
             async for delta in deltas:
                 await ctx.emit_token(delta)

@@ -28,7 +28,7 @@ from app.ingestion.pipeline import (
 from app.ingestion.pool import ParserPool
 from app.ingestion.worker import IngestionSignal, IngestionWorker
 from app.llm.errors import QuotaExceeded
-from app.models import Document, Job, User
+from app.models import AnswerCacheEntry, Document, Job, User
 from tests.ingestion_fakes import FakeEmbedder, FakeGateway
 
 
@@ -361,3 +361,28 @@ async def test_quota_exhaustion_defers_the_job_without_using_an_attempt(environm
     assert (status, attempts) == ("queued", 0)
     assert available_at.startswith(resets_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M"))
     assert read_log(environment, document_id)[-1]["status"] == "deferred"
+
+
+async def test_a_finished_ingestion_clears_the_users_cached_answers(environment: WorkerEnvironment) -> None:
+    await seed_document(environment, "notes.txt", b"fresh notes")
+    async with environment.session_factory() as session:
+        session.add(
+            AnswerCacheEntry(
+                user_id=environment.user_id,
+                cache_key="k" * 64,
+                scope_hash="s" * 64,
+                mode="auto",
+                question="What changed?",
+                answer="Nothing yet.",
+            )
+        )
+        await session.commit()
+    worker = environment.worker(recording_pipeline([]))
+    await worker.open()
+
+    try:
+        await drain(worker)
+    finally:
+        await worker.close()
+
+    assert environment.query("SELECT COUNT(*) FROM answer_cache") == [(0,)]

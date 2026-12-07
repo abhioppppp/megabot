@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.rag import StreamingGateway
 from app.agents.trace import TraceEmitter, trace_step
+from app.agents.untrusted import UNTRUSTED_RULE
 from app.core.config import Settings
 from app.llm.structured import (
     InvalidStructuredOutput,
@@ -69,7 +70,9 @@ PARTIAL_QUESTION_PROMPT = (
 DOCUMENT_CONTEXT_PROMPT = (
     "Passages from the user's documents that mention entities relevant to the question. When the question "
     "is about entities named here, filter on their names, for example WHERE name IN ('A', 'B'). Match the "
-    "spelling used in the table's sample values.\n\n"
+    "spelling used in the table's sample values.\n"
+    + UNTRUSTED_RULE
+    + "\n\n"
 )
 
 ANSWER_PROMPT = (
@@ -246,6 +249,65 @@ def failing_sql(attempt: PlanAttempt) -> str:
     return attempt.plan.sql if attempt.plan is not None else attempt.raw_text
 
 
+def result_problem(result: SqlResultSet | None) -> str | None:
+    if result is None:
+        return None
+    if not result.rows:
+        return "The query returned no rows. Check filters, value spelling and letter case against the sample values."
+    if all(value is None for row in result.rows for value in row):
+        return "Every value in the result is null. Check the columns and the aggregation."
+    return None
+
+
+@dataclass(frozen=True)
+class SqlSnapshot:
+    plan: SqlPlan | None
+    validated: ValidatedSql | None
+    result: SqlResultSet | None
+
+
+def take_snapshot(state: SqlState) -> SqlSnapshot:
+    return SqlSnapshot(plan=state.plan, validated=state.validated, result=state.result)
+
+
+def restore_snapshot(state: SqlState, snapshot: SqlSnapshot) -> None:
+    state.plan, state.validated, state.result = snapshot.plan, snapshot.validated, snapshot.result
+
+
+async def record_rules_verdict(ctx: SqlContext, problem: str) -> None:
+    async with trace_step(ctx.run, "critic_verdict", {"kind": "rules", "attempt": 1}) as step:
+        step.record(grounded=False, problem=problem, chat_requests=0)
+
+
+async def retry_with_rules(
+    ctx: SqlContext, state: SqlState, messages: list[ChatMessage], attempt: PlanAttempt, problem: str
+) -> bool:
+    flagged = PlanAttempt(plan=attempt.plan, raw_text=attempt.raw_text, error=problem)
+    broken_sql = failing_sql(flagged)
+    retry_messages = repair_messages(messages, flagged, broken_sql)
+    data: dict[str, object] = {"attempt": 1, "strategy": "sql_repair", "problem": problem}
+    async with trace_step(ctx.run, "critic_retry", data) as step:
+        repair_data: dict[str, object] = {"attempt": 1, "failed_sql": broken_sql, "error": problem}
+        retried = await request_plan(ctx, state, retry_messages, "sql_repair", repair_data)
+        if retried.plan is None or not retried.plan.answerable:
+            step.record(kept_original=True)
+            return False
+        error = await run_plan(ctx, state, retried.plan)
+        improved = error is None and result_problem(state.result) is None
+        step.record(kept_original=not improved, error=error)
+        return improved
+
+
+async def review_sql_result(ctx: SqlContext, state: SqlState, messages: list[ChatMessage], attempt: PlanAttempt) -> None:
+    problem = result_problem(state.result)
+    if problem is None:
+        return
+    await record_rules_verdict(ctx, problem)
+    snapshot = take_snapshot(state)
+    if not await retry_with_rules(ctx, state, messages, attempt, problem):
+        restore_snapshot(state, snapshot)
+
+
 async def plan_and_run(
     ctx: SqlContext, state: SqlState, link: SchemaLink, document_context: str | None = None, partial: bool = False
 ) -> None:
@@ -259,6 +321,8 @@ async def plan_and_run(
         if attempt.plan is not None:
             attempt.error = await run_plan(ctx, state, attempt.plan)
             if attempt.error is None:
+                if ctx.deps.settings.critic_enabled:
+                    await review_sql_result(ctx, state, messages, attempt)
                 return
         if repairs >= ctx.deps.settings.sql_repair_attempts:
             state.error = attempt.error

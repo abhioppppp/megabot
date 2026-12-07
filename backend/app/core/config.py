@@ -24,6 +24,7 @@ def split_model_list(value: Any) -> Any:
 ModelList = Annotated[list[str], NoDecode]
 
 ParserBackend = Literal["pymupdf", "docling"]
+CriticRetryStrategy = Literal["stricter_prompt", "deeper_retrieval"]
 
 
 class Settings(BaseSettings):
@@ -101,6 +102,17 @@ class Settings(BaseSettings):
     planner_columns_per_table: int = 12
     graph_history_messages: int = 20
     hybrid_document_context_characters: int = 3000
+    cache_enabled: bool = False
+    semantic_cache: bool = False
+    semantic_cache_threshold: float = 0.92
+    critic_enabled: bool = False
+    critic_max_retries: int = 1
+    critic_retry_strategy: CriticRetryStrategy = "stricter_prompt"
+    critic_retrieval_multiplier: int = 2
+    output_guard: bool = False
+    summary_memory: bool = False
+    summary_every: int = 10
+    summary_keep_recent: int = 4
     tool_timeout_seconds: float = 8.0
     tool_output_max_characters: int = 4000
     wikipedia_enabled: bool = True

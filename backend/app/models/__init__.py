@@ -1,3 +1,4 @@
+from app.models.answer_cache import AnswerCacheEntry
 from app.models.base import Base
 from app.models.chunk import Chunk
 from app.models.dataset import Dataset
@@ -10,6 +11,7 @@ from app.models.trace_event import TraceEvent
 from app.models.user import User
 
 __all__ = [
+    "AnswerCacheEntry",
     "Base",
     "Chunk",
     "Dataset",

@@ -117,8 +117,16 @@ export type ChatEvent =
   | { seq: number; type: 'error'; payload: ErrorPayload }
   | { seq: number; type: 'done'; payload: Record<string, never> }
   | { seq: number; type: 'trace'; payload: Record<string, unknown> }
+  | { seq: number; type: 'answer_reset'; payload: { reason?: string } }
 
-const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set(['token', 'message_saved', 'error', 'done', 'trace'])
+const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'token',
+  'message_saved',
+  'error',
+  'done',
+  'trace',
+  'answer_reset',
+])
 
 function isChatEvent(value: unknown): value is ChatEvent {
   if (value === null || typeof value !== 'object') {
