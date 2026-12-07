@@ -8,6 +8,7 @@ from langgraph.graph.state import CompiledStateGraph
 from app.agents.graph.nodes import (
     chat_node,
     planner_node,
+    rag_handed_off,
     rag_node,
     read_plan,
     sql_node,
@@ -45,6 +46,8 @@ def route_after_plan(state: GraphState) -> list[str]:
 
 
 def route_after_rag(state: GraphState) -> str:
+    if rag_handed_off(state):
+        return "chat_node"
     plan = read_plan(state)
     if plan.route == "hybrid" and plan.documents_first and "data" in plan.parts():
         return "sql_node"
@@ -70,7 +73,7 @@ def build_graph() -> StateGraph[GraphState, GraphContext, GraphState, GraphState
     graph.add_conditional_edges(
         "planner", route_after_plan, ["chat_node", "rag_node", "sql_node", "tool_node", "synthesize"]
     )
-    graph.add_conditional_edges("rag_node", route_after_rag, ["sql_node", "synthesize"])
+    graph.add_conditional_edges("rag_node", route_after_rag, ["sql_node", "chat_node", "synthesize"])
     graph.add_conditional_edges("tool_node", route_after_tool, ["chat_node", "synthesize"])
     graph.add_edge("sql_node", "synthesize")
     graph.add_edge("chat_node", "synthesize")

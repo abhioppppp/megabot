@@ -16,11 +16,21 @@ SMALL_TALK_PATTERN = re.compile(
     r"^(?:(?:hi|hello|hey|hiya|yo|howdy|greetings|good (?:morning|afternoon|evening|night)|"
     r"thanks|thank you|thankyou|thx|ty|cheers|ok|okay|cool|great|nice|awesome|bye|goodbye|see you|"
     r"how are you|how are you doing|what's up|whats up|sup|who are you|what can you do)"
-    r"(?: (?:there|megabot|bot|so much|a lot|again|very much|everyone|all))*)"
-    r"(?: (?:hi|hello|hey|thanks|thank you|megabot))*$"
+    r"(?: (?:there|genworksbot|genworks bot|bot|so much|a lot|again|very much|everyone|all))*)"
+    r"(?: (?:hi|hello|hey|thanks|thank you|genworksbot|genworks bot))*$"
 )
 AGGREGATE_WORDS = frozenset({"total", "average", "count", "sum", "per"})
 AGGREGATE_PHRASES = ("how many",)
+DOCUMENT_WORDS = frozenset(
+    {
+        "document", "documents", "doc", "docs", "pdf", "pdfs", "file", "files", "upload", "uploaded",
+        "report", "reports", "notes", "slides", "deck", "spreadsheet", "attachment", "manual", "guide",
+    }
+)
+DOCUMENT_PHRASES = ("according to",)
+FILENAME_WORD_PATTERN = re.compile(r"[a-z0-9]+")
+GENERIC_FILENAME_WORDS = frozenset({"sample", "example", "file", "final", "copy", "draft", "new", "the", "and", "for"})
+MIN_FILENAME_WORD_LENGTH = 3
 
 
 def normalize(text: str) -> str:
@@ -56,6 +66,24 @@ def mentions_column(normalized: str, words: set[str], column_names: frozenset[st
     return False
 
 
+def filename_words(catalog: PlannerCatalog) -> set[str]:
+    words: set[str] = set()
+    for document in catalog.documents:
+        stem = document.name.lower().rsplit(".", 1)[0]
+        words.update(
+            word
+            for word in FILENAME_WORD_PATTERN.findall(stem)
+            if len(word) >= MIN_FILENAME_WORD_LENGTH and not word.isdigit() and word not in GENERIC_FILENAME_WORDS
+        )
+    return words
+
+
+def mentions_documents(normalized: str, words: set[str], catalog: PlannerCatalog) -> bool:
+    if words & DOCUMENT_WORDS or any(phrase in normalized for phrase in DOCUMENT_PHRASES):
+        return True
+    return bool(words & filename_words(catalog))
+
+
 def fallback_route(question: str, catalog: PlannerCatalog) -> Plan:
     normalized = normalize(question)
     words = set(WORD_PATTERN.findall(normalized))
@@ -63,9 +91,15 @@ def fallback_route(question: str, catalog: PlannerCatalog) -> Plan:
         return Plan(route="sql", intent="data question", reason="Fallback rules: the question asks for an aggregate.")
     if catalog.has_tables and mentions_column(normalized, words, catalog.column_names):
         return Plan(route="sql", intent="data question", reason="Fallback rules: the question names a known column.")
-    if catalog.has_documents:
-        return Plan(route="rag", intent="document question", reason="Fallback rules: you have documents to search.")
-    return Plan(route="chat", intent="general question", reason="Fallback rules: nothing to search, answering directly.")
+    if catalog.has_documents and mentions_documents(normalized, words, catalog):
+        return Plan(
+            route="rag", intent="document question", reason="Fallback rules: the question refers to your documents."
+        )
+    return Plan(
+        route="chat",
+        intent="general question",
+        reason="Fallback rules: the question does not refer to your files, so it is answered directly.",
+    )
 
 
 def tool_problem(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> str | None:

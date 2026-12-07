@@ -164,7 +164,7 @@ def test_sanitize_keeps_a_valid_three_part_plan() -> None:
     assert dropped == []
 
 
-@pytest.mark.parametrize("message", ["hi", "Hello there!", "thanks a lot", "Good morning, Megabot", "thank you!"])
+@pytest.mark.parametrize("message", ["hi", "Hello there!", "thanks a lot", "Good morning, GenWorksBot", "thank you!"])
 def test_greetings_are_small_talk(message: str) -> None:
     assert is_small_talk(message)
 
@@ -188,8 +188,13 @@ def test_pre_route_answers_greetings_and_empty_catalogs_without_the_planner() ->
     [
         ("How many orders came from the north?", full_catalog(), "sql"),
         ("Show the unit price of laptops", full_catalog(), "sql"),
-        ("Who founded the company?", full_catalog(), "rag"),
-        ("What is the average salary?", documents_only(), "rag"),
+        ("Who founded the company according to the annual report?", full_catalog(), "rag"),
+        ("What does the uploaded PDF say about Lincoln?", documents_only(), "rag"),
+        ("Summarise the USA presidents for me", documents_only(), "rag"),
+        ("Who founded the company?", full_catalog(), "chat"),
+        ("Explain the uncertainty principle", documents_only(), "chat"),
+        ("Can you explain the Thomas write rule in a DBMS?", full_catalog(), "chat"),
+        ("What is the average salary?", documents_only(), "chat"),
         ("Write a haiku", PlannerCatalog(), "chat"),
     ],
 )
