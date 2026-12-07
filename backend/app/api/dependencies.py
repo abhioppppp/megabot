@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.agents.graph.builder import ChatGraph
 from app.agents.rag import StreamingGateway, StructuredGateway
 from app.agents.sql import PlannerGateway
+from app.agents.tools.defaults import ToolServices
 from app.agents.tools.registry import ToolRegistry
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_user_id_from_token
@@ -52,6 +53,10 @@ def get_tool_registry(request: Request) -> ToolRegistry:
     return request.app.state.tool_registry
 
 
+def get_tool_services(request: Request) -> ToolServices:
+    return request.app.state.tool_services
+
+
 def get_chat_graph(request: Request) -> ChatGraph:
     return request.app.state.chat_graph
 
@@ -87,6 +92,7 @@ RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)
 SqlPlannerDependency = Annotated[PlannerGateway, Depends(get_sql_planner)]
 StructuredGatewayDependency = Annotated[StructuredGateway, Depends(get_structured_gateway)]
 ToolRegistryDependency = Annotated[ToolRegistry, Depends(get_tool_registry)]
+ToolServicesDependency = Annotated[ToolServices, Depends(get_tool_services)]
 ChatGraphDependency = Annotated[ChatGraph, Depends(get_chat_graph)]
 CheckpointerDependency = Annotated[BaseCheckpointSaver[Any], Depends(get_checkpointer)]
 IngestionSignalDependency = Annotated[IngestionSignal, Depends(get_ingestion_signal)]

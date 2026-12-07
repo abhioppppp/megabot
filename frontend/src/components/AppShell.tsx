@@ -81,7 +81,9 @@ function useTraceShortcut(enabled: boolean, docked: boolean) {
 export function AppShell() {
   const sidebarDocked = useMediaQuery(DOCKED_SIDEBAR_QUERY)
   const traceDocked = useMediaQuery(DOCKED_TRACE_PANEL_QUERY)
-  const showsTrace = useMatch('/documents') === null
+  const onDocuments = useMatch('/documents') !== null
+  const onSettings = useMatch('/settings') !== null
+  const showsTrace = !onDocuments && !onSettings
   const traceOpen = useLayoutStore((state) => (traceDocked ? state.tracePanelOpen : state.traceDrawerOpen))
   const toggleTrace = useLayoutStore((state) => state.toggleTrace)
   const openSidebar = useLayoutStore((state) => state.setSidebarDrawerOpen)

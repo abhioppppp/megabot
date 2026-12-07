@@ -32,6 +32,7 @@ from app.llm.quota import QuotaStatus
 from app.llm.telemetry import recording_calls
 from app.llm.types import ChatMessage, to_message_role
 from app.models import Message
+from app.services.message_extra import pack_extra
 
 logger = structlog.get_logger(__name__)
 
@@ -73,6 +74,14 @@ class ChatTurn:
     def extra(self) -> dict[str, Any] | None:
         extra = self.graph_context.output.extra
         return None if extra is None else extra.model_dump(mode="json")
+
+    def tool(self) -> dict[str, Any] | None:
+        tool = self.graph_context.output.tool_extra
+        return None if tool is None else tool.model_dump(mode="json")
+
+    def stored_extra(self) -> dict[str, Any] | None:
+        output = self.graph_context.output
+        return pack_extra(output.extra, output.tool_extra)
 
 
 def history_messages(history: Sequence[Message]) -> list[ChatMessage]:
@@ -116,17 +125,18 @@ async def save_reply(turn: ChatTurn, parts: list[str]) -> None:
         return
     citations = turn.citations()
     extra = turn.extra()
+    tool = turn.tool()
     async with turn.session_factory() as session:
         message = Message(
             thread_id=turn.context.thread_id,
             role="assistant",
             content=content,
             citations=citations or None,
-            extra=extra,
+            extra=turn.stored_extra(),
         )
         session.add(message)
         await session.commit()
-    await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations, "extra": extra})
+    await turn.context.emit("message_saved", {"message_id": message.id, "citations": citations, "extra": extra, "tool": tool})
 
 
 async def quota_remaining(quota: QuotaReader | None) -> int | None:

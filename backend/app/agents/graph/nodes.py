@@ -28,7 +28,8 @@ from app.agents.sql import (
     result_table_text,
     sql_answer,
 )
-from app.agents.tools.registry import ToolArgumentsError, ToolResult, UnknownToolError
+from app.agents.tools.extras import tool_extra
+from app.agents.tools.registry import ToolContext
 from app.agents.tools.selection import select_tool
 from app.agents.trace import TraceEvent, emit_trace, trace_step
 from app.llm.types import ChatMessage, Tier
@@ -109,7 +110,7 @@ async def automatic_decision(state: GraphState, ctx: GraphContext) -> PlanDecisi
     )
 
 
-async def planner_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
+async def   planner_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     ctx = runtime.context
     mode = state.get("mode_override", "auto")
     async with trace_step(ctx.run, "planner", {"mode": mode}) as step:
@@ -262,14 +263,13 @@ async def sql_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[st
     return update
 
 
-async def run_tool_call(ctx: GraphContext, call: ToolCallRequest) -> dict[str, Any]:
-    try:
-        result: ToolResult = await ctx.deps.registry.run(call.tool, call.args)
-    except (UnknownToolError, ToolArgumentsError) as error:
-        return {"tool": call.tool, "args": call.args, "error": str(error)}
-    except Exception as error:
-        logger.exception("tool_failed", tool=call.tool)
-        return {"tool": call.tool, "args": call.args, "error": f"{type(error).__name__}: {error}"}
+def tool_context(state: GraphState, ctx: GraphContext) -> ToolContext:
+    return ToolContext(user_id=state["user_id"], session_factory=ctx.deps.session_factory, settings=ctx.deps.settings)
+
+
+async def run_tool_call(state: GraphState, ctx: GraphContext, call: ToolCallRequest) -> dict[str, Any]:
+    result = await ctx.deps.registry.run(call.tool, call.args, tool_context(state, ctx))
+    ctx.output.tool_extra = tool_extra(result)
     return result.as_state()
 
 
@@ -277,7 +277,7 @@ async def choose_and_run_tool(state: GraphState, ctx: GraphContext) -> dict[str,
     selection = await select_tool(ctx.deps.structured, ctx.deps.registry, turn_query(state))
     if selection.tool is None:
         return {"no_match": True, "reason": selection.reason, "chat_requests": selection.chat_requests}
-    outcome = await run_tool_call(ctx, ToolCallRequest(tool=selection.tool, args=selection.args))
+    outcome = await run_tool_call(state, ctx, ToolCallRequest(tool=selection.tool, args=selection.args))
     return {**outcome, "chat_requests": selection.chat_requests}
 
 
@@ -286,7 +286,7 @@ async def tool_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[s
     call = read_plan(state).tool_call
     data = {"tool_call": None if call is None else call.model_dump()}
     async with trace_step(ctx.run, "tool_node", data, parent="planner") as step:
-        result = await run_tool_call(ctx, call) if call is not None else await choose_and_run_tool(state, ctx)
+        result = await run_tool_call(state, ctx, call) if call is not None else await choose_and_run_tool(state, ctx)
         step.record(**result)
     return {"tool_result": result}
 

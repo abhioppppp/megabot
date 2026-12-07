@@ -54,12 +54,42 @@ class SqlResultExtra(BaseModel):
     error: str | None = None
 
 
+ChartKind = Literal["bar", "line", "pie"]
+
+
+class ChartPoint(BaseModel):
+    label: str
+    value: float
+
+
+class ChartResult(BaseModel):
+    type: Literal["chart"] = "chart"
+    kind: ChartKind
+    title: str
+    x_label: str
+    y_label: str
+    data: list[ChartPoint] = Field(default_factory=list)
+
+
+class WebLink(BaseModel):
+    title: str
+    url: str
+
+
+class ToolResultExtra(BaseModel):
+    kind: Literal["tool"] = "tool"
+    tool: str
+    chart: ChartResult | None = None
+    links: list[WebLink] = Field(default_factory=list)
+
+
 class MessageResponse(BaseModel):
     id: str
     role: Literal["user", "assistant", "system"]
     content: str
     citations: list[Citation] = Field(default_factory=list)
     extra: SqlResultExtra | None = None
+    tool: ToolResultExtra | None = None
     created_at: datetime
 
 

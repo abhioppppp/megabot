@@ -172,6 +172,36 @@ Chat can never change your data: the validator, the read-only connection and the
 
 After pulling this change, run `npm run db:upgrade` once to apply migration 0005 (saved query results on messages).
 
+## Tools
+
+The planner can call these read-only tools. Each one validates its arguments, stops after `TOOL_TIMEOUT_SECONDS`, and returns JSON shortened to `TOOL_OUTPUT_MAX_CHARACTERS`. A tool that fails or times out never stops the answer: the other parts still run and the answer says which part was unavailable. Every call shows as a Tool card in the trace panel with its arguments, a preview of the result and the duration. A tool question costs 2 requests (plan and answer); the tools themselves make no model calls.
+
+| Tool | What it does |
+| --- | --- |
+| `calculator` | Evaluates arithmetic with `+ - * / // % **`, parentheses and `abs round min max sqrt`. Names, attributes and exponents above 100 are refused |
+| `list_documents` | Lists your uploads with their type, status, and for tables the table name, columns and row count |
+| `make_chart` | Groups one of your tables by a column and aggregates another (sum, avg, count, min, max) into a bar, line or pie chart. The model never writes SQL here: the table and columns are checked against your own tables and the query runs read-only with the usual row cap and time limit. The chart is saved with the message |
+| `wikipedia_lookup` | Looks a topic up on English Wikipedia and shows the page as a source link. Only `https://en.wikipedia.org` is contacted. Wikipedia refuses clients without contact details, so the tool is registered only when `WIKIPEDIA_CONTACT` holds a URL or email it may use to reach you. Turn it off with `WIKIPEDIA_ENABLED=false` |
+
+### GitHub through MCP (optional)
+
+With `GITHUB_MCP_ENABLED=true` the API starts the GitHub MCP server as a local process at startup and registers the server tools named in `GITHUB_MCP_TOOLS`, prefixed with `github_`. No Docker is needed:
+
+1. Download the `github-mcp-server` Windows binary from the GitHub releases of `github/github-mcp-server` and unzip it, for example to `C:	ools\github-mcp-server\`.
+2. Create a fine-grained personal access token with read-only access to the repositories you want to ask about.
+3. In `.env`:
+
+   ```
+   GITHUB_MCP_ENABLED=true
+   GITHUB_MCP_COMMAND=C:\tools\github-mcp-server\github-mcp-server.exe
+   GITHUB_MCP_ARGS=stdio,--read-only
+   GITHUB_TOKEN=github_pat_...
+   ```
+
+4. Restart the API and open **Settings** (the gear next to your email). It shows Connected, Failed with the reason, or Disabled.
+
+If the binary is missing, the token is rejected or startup fails, the API logs the reason, registers no GitHub tools and keeps running. The server's own error output goes to `data\github_mcp.log`. The token belongs to whoever runs the API, so every signed-in user can ask about the repositories it can read.
+
 ## OpenRouter models
 
 List the free chat and embedding models (public, no key and no quota needed):
@@ -238,6 +268,16 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `DESCRIBE_COLUMNS` | One router-model call per SQL table to describe its columns, default `false` |
 | `PARENT_CHUNK_CHARS`, `CHILD_CHUNK_CHARS`, `CHILD_CHUNK_OVERLAP` | Chunk sizes in characters, default 1500, 400 and 50 |
 | `DATASET_SAMPLE_ROWS` | Sample rows stored per SQL table for the document drawer, default 5 |
+| `TOOL_TIMEOUT_SECONDS` | Time limit for one tool call, default 8 |
+| `TOOL_OUTPUT_MAX_CHARACTERS` | Largest tool result kept, as JSON characters, default 4000 |
+| `WIKIPEDIA_ENABLED` | Register the Wikipedia lookup tool, default `true` |
+| `WIKIPEDIA_CONTACT` | A URL or email sent in the User-Agent as Wikipedia's policy requires. The lookup tool is registered only when it is set |
+| `GITHUB_MCP_ENABLED` | Start the GitHub MCP server and register its allowlisted tools, default `false` |
+| `GITHUB_MCP_COMMAND` | Full path of the GitHub MCP server executable |
+| `GITHUB_MCP_ARGS` | Comma-separated arguments for it, default `stdio,--read-only` |
+| `GITHUB_MCP_TOOLS` | Comma-separated server tools to register, default `get_me,search_repositories,list_branches,list_commits,get_file_contents` |
+| `GITHUB_MCP_STARTUP_TIMEOUT_SECONDS` | How long startup waits for the server, default 20 |
+| `GITHUB_TOKEN` | GitHub token passed to the MCP server. Secret: keep it only in `.env` |
 | `RAG_SEARCH_K` | Candidates taken from each of the vector and keyword searches, default 20 |
 | `RAG_TOP_N` | Fused hits turned into sources, default 8 |
 | `RAG_CONTEXT_TOKENS` | Approximate token budget for the sources (characters ÷ 4), default 3000 |

@@ -2,12 +2,13 @@ import { Activity } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import type { Citation, SqlResultExtra } from '@/features/chat/chatApi'
+import type { Citation, SqlResultExtra, ToolResultExtra } from '@/features/chat/chatApi'
 import { CitationProvider, type OpenSource } from '@/features/chat/Citations'
 import { MarkdownMessage } from '@/features/chat/MarkdownMessage'
 import { PlanCard } from '@/features/chat/PlanCard'
 import { SourceChips, type ToolCallChip } from '@/features/chat/SourceChips'
 import { SqlResult } from '@/features/chat/SqlResult'
+import { ToolChart } from '@/features/chat/ToolChart'
 import { readPlan } from '@/features/trace/planView'
 import type { TraceStep } from '@/features/trace/traceSteps'
 import { useRun, useRunSteps, useStoredTrace, useViewTrace } from '@/features/trace/useRunTrace'
@@ -22,6 +23,7 @@ export interface DisplayMessage {
   content: string
   citations: Citation[]
   extra: SqlResultExtra | null
+  tool: ToolResultExtra | null
 }
 
 const ANSWER_DELAY_MS = 150
@@ -130,8 +132,10 @@ function AssistantTurn({ message, threadId, openSource }: AssistantTurnProps) {
                   citations={message.citations}
                   extra={message.extra}
                   tools={toolChips(steps)}
+                  links={message.tool?.links ?? []}
                   openSource={openSource}
                 />
+                {message.tool?.chart != null && <ToolChart chart={message.tool.chart} />}
                 {message.extra !== null && <SqlResult result={message.extra} />}
               </div>
             )}
