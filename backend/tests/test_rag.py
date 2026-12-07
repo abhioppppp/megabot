@@ -297,7 +297,8 @@ async def test_rag_answer_uses_parent_text_and_maps_citations(rag: RagEnvironmen
     state = await rag_answer(rag.context(emitter, parts), query, USER_A, None)
 
     system_prompt = rag.gateway.calls[0][0]["content"]
-    assert "[1] a-handbook.pdf, page 4 - Handbook" in system_prompt
+    assert "<<<SOURCE 1 | a-handbook.pdf, page 4 - Handbook>>>" in system_prompt
+    assert "<<<END SOURCE 1>>>" in system_prompt
     assert "Parent section. The falcon launch is on 12 May. More context follows." in system_prompt
     assert rag.gateway.calls[0][-1] == {"role": "user", "content": query}
     assert [(citation.n, citation.chunk_id, citation.page) for citation in state.citations] == [

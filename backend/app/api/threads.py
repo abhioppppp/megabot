@@ -19,6 +19,7 @@ from app.api.dependencies import (
     StructuredGatewayDependency,
     ToolRegistryDependency,
 )
+from app.core.config import Settings
 from app.models import Message, Thread
 from app.schemas.threads import (
     ChatRequest,
@@ -35,8 +36,10 @@ from app.services.chat import (
     stream_run_events,
 )
 from app.services.documents import missing_document_ids
+from app.services.summary_memory import history_with_summary
 from app.services.threads import (
     add_user_message,
+    count_messages,
     create_thread,
     delete_thread,
     find_thread,
@@ -97,6 +100,29 @@ def turn_request(request: ChatRequest, user_id: str, history: list[Message]) -> 
         history=history_messages(history[:-1]),
         document_ids=scoped_document_ids(request),
     )
+
+
+async def summarized_turn_request(
+    session: SessionDependency, request: ChatRequest, thread: Thread, history: list[Message]
+) -> TurnRequest:
+    total = await count_messages(session, thread.id)
+    earlier = history[:-1]
+    return TurnRequest(
+        question=request.content,
+        user_id=thread.user_id,
+        mode=request.mode,
+        history=history_with_summary(thread, total - 1, earlier),
+        document_ids=scoped_document_ids(request),
+        history_from_request=True,
+    )
+
+
+async def build_turn_request(
+    session: SessionDependency, settings: Settings, request: ChatRequest, thread: Thread, history: list[Message]
+) -> TurnRequest:
+    if settings.summary_memory and thread.summary:
+        return await summarized_turn_request(session, request, thread, history)
+    return turn_request(request, thread.user_id, history)
 
 
 async def require_thread(session: SessionDependency, user_id: str, thread_id: str) -> Thread:
@@ -205,7 +231,7 @@ async def chat(
         run = await launch_chat_run(
             thread_id=thread_id,
             user_message_id=user_message.id,
-            request=turn_request(request, user.id, history),
+            request=await build_turn_request(session, settings, request, thread, history),
             graph=graph,
             deps=deps,
             settings=settings,
