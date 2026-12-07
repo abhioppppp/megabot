@@ -23,7 +23,7 @@ function EmptyState() {
         Ask <span className="aurora-text-gradient">anything</span>
       </h1>
       <p className="max-w-md text-sm">
-        Megabot plans each answer: it reads your documents, queries your tables or calls a tool, and shows every step in the trace panel.
+        GenWorksBot plans each answer: it reads your documents, queries your tables or calls a tool, and shows every step in the trace panel.
       </p>
     </div>
   )

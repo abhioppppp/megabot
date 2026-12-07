@@ -45,6 +45,7 @@ export const GRAPH_EDGES: readonly GraphEdgeSpec[] = [
   edge('planner', 'chat_node'),
   edge('planner', 'synthesize'),
   edge('rag_node', 'sql_node'),
+  edge('rag_node', 'chat_node'),
   edge('rag_node', 'synthesize'),
   edge('tool_node', 'chat_node'),
   edge('tool_node', 'synthesize'),

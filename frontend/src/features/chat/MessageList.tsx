@@ -39,7 +39,7 @@ function UserBubble({ content }: { content: string }) {
 export function TypingIndicator() {
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-1 py-1.5">
-      <span className="sr-only">Megabot is writing a reply</span>
+      <span className="sr-only">GenWorksBot is writing a reply</span>
       {[0, 150, 300].map((delay) => (
         <span
           key={delay}
