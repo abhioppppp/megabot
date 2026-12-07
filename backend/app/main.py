@@ -8,10 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from app.agents.graph.builder import compile_graph
-from app.agents.tools.echo import build_default_registry
+from app.agents.tools.defaults import start_tool_services
 from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
 from app.api.health import router as health_router
+from app.api.integrations import router as integrations_router
 from app.api.quota import router as quota_router
 from app.api.threads import router as threads_router
 from app.core.config import Settings, get_settings
@@ -62,7 +63,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             await prepare_checkpointer(checkpointer)
             app.state.checkpointer = checkpointer
-            app.state.tool_registry = build_default_registry()
+            tool_services = await start_tool_services(resolved_settings)
+            exit_stack.push_async_callback(tool_services.aclose)
+            app.state.tool_services = tool_services
+            app.state.tool_registry = tool_services.registry
             app.state.chat_graph = compile_graph(checkpointer)
             parser_pool = ParserPool(resolved_settings.ingestion_processes)
             if resolved_settings.ingestion_worker_enabled:
@@ -111,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(quota_router)
     app.include_router(threads_router)
     app.include_router(documents_router)
+    app.include_router(integrations_router)
     return app
 
 

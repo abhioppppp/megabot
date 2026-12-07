@@ -39,12 +39,41 @@ export interface SqlResultExtra {
   error: string | null
 }
 
+export type ChartKind = 'bar' | 'line' | 'pie'
+
+export interface ChartPoint {
+  label: string
+  value: number
+}
+
+export interface ChartResult {
+  type: 'chart'
+  kind: ChartKind
+  title: string
+  x_label: string
+  y_label: string
+  data: ChartPoint[]
+}
+
+export interface WebLink {
+  title: string
+  url: string
+}
+
+export interface ToolResultExtra {
+  kind: 'tool'
+  tool: string
+  chart: ChartResult | null
+  links: WebLink[]
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
   citations: Citation[]
   extra: SqlResultExtra | null
+  tool?: ToolResultExtra | null
   created_at: string
 }
 
@@ -78,7 +107,13 @@ export interface ErrorPayload {
 
 export type ChatEvent =
   | { seq: number; type: 'token'; payload: { text: string } }
-  | { seq: number; type: 'message_saved'; payload: { message_id: string; citations?: Citation[]; extra?: SqlResultExtra | null } }
+  | { seq: number; type: 'message_saved'; payload: {
+        message_id: string
+        citations?: Citation[]
+        extra?: SqlResultExtra | null
+        tool?: ToolResultExtra | null
+      }
+    }
   | { seq: number; type: 'error'; payload: ErrorPayload }
   | { seq: number; type: 'done'; payload: Record<string, never> }
   | { seq: number; type: 'trace'; payload: Record<string, unknown> }

@@ -14,10 +14,10 @@ from app.agents.planner.catalog import (
 from app.agents.planner.planner import call_planner, decide_plan, planner_instructions
 from app.agents.planner.rules import fallback_route, is_small_talk, pre_route, sanitize
 from app.agents.planner.schema import Plan, ToolCallRequest
-from app.agents.tools.echo import build_default_registry
 from app.agents.tools.registry import ToolRegistry
 from tests.conftest import build_test_settings
 from tests.llm_fakes import CHAT_URL, chat_reply, llm_environment
+from tests.tool_fakes import build_echo_registry
 
 ROUTER_MODEL = "test/router-a:free"
 
@@ -28,7 +28,7 @@ def sales_table() -> CatalogTableEntry:
 
 
 def full_catalog(registry: ToolRegistry | None = None) -> PlannerCatalog:
-    tools = (registry or build_default_registry()).list_for_planner()
+    tools = (registry or build_echo_registry()).list_for_planner()
     return PlannerCatalog(
         documents=[CatalogDocument("usa.pdf", "prose"), CatalogDocument("sales.csv", "table")],
         tables=[sales_table()],
@@ -98,7 +98,7 @@ async def test_an_invalid_plan_twice_uses_the_fallback_router(tmp_path: Path) ->
 def test_sanitize_drops_data_when_there_are_no_tables() -> None:
     plan = Plan(route="hybrid", combine=["documents", "data"], documents_first=True)
 
-    cleaned, dropped = sanitize(plan, documents_only(), build_default_registry())
+    cleaned, dropped = sanitize(plan, documents_only(), build_echo_registry())
 
     assert cleaned.route == "rag"
     assert cleaned.combine == []
@@ -109,7 +109,7 @@ def test_sanitize_drops_data_when_there_are_no_tables() -> None:
 def test_sanitize_drops_documents_when_there_are_none() -> None:
     plan = Plan(route="hybrid", combine=["documents", "data"])
 
-    cleaned, dropped = sanitize(plan, tables_only(), build_default_registry())
+    cleaned, dropped = sanitize(plan, tables_only(), build_echo_registry())
 
     assert cleaned.route == "sql"
     assert [part.part for part in dropped] == ["documents"]
@@ -118,7 +118,7 @@ def test_sanitize_drops_documents_when_there_are_none() -> None:
 def test_sanitize_drops_an_unknown_tool() -> None:
     plan = Plan(route="tool", tool_call=ToolCallRequest(tool="send_email", args={"to": "x"}))
 
-    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+    cleaned, dropped = sanitize(plan, full_catalog(), build_echo_registry())
 
     assert cleaned.route == "chat"
     assert cleaned.tool_call is None
@@ -132,7 +132,7 @@ def test_sanitize_drops_a_tool_with_bad_arguments_and_keeps_the_other_parts() ->
         tool_call=ToolCallRequest(tool="echo", args={"words": "hi"}),
     )
 
-    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+    cleaned, dropped = sanitize(plan, full_catalog(), build_echo_registry())
 
     assert cleaned.route == "hybrid"
     assert cleaned.combine == ["documents", "data"]
@@ -143,7 +143,7 @@ def test_sanitize_drops_a_tool_with_bad_arguments_and_keeps_the_other_parts() ->
 def test_sanitize_collapses_a_single_remaining_part_into_its_route() -> None:
     plan = Plan(route="hybrid", combine=["data", "tool"], tool_call=ToolCallRequest(tool="echo", args={"text": "hi"}))
 
-    cleaned, dropped = sanitize(plan, documents_only(), build_default_registry())
+    cleaned, dropped = sanitize(plan, documents_only(), build_echo_registry())
 
     assert cleaned.route == "chat"
     assert {part.part for part in dropped} == {"data", "tool"}
@@ -157,7 +157,7 @@ def test_sanitize_keeps_a_valid_three_part_plan() -> None:
         tool_call=ToolCallRequest(tool="echo", args={"text": "hi"}),
     )
 
-    cleaned, dropped = sanitize(plan, full_catalog(), build_default_registry())
+    cleaned, dropped = sanitize(plan, full_catalog(), build_echo_registry())
 
     assert cleaned.combine == ["documents", "data", "tool"]
     assert cleaned.documents_first
@@ -207,7 +207,7 @@ async def test_decide_plan_skips_the_planner_for_greetings() -> None:
         async def generate_structured(self, *args: object) -> object:
             raise AssertionError("the planner must not be called")
 
-    decision = await decide_plan(NoCalls(), build_default_registry(), "thanks!", [], full_catalog(), 6, 4000)
+    decision = await decide_plan(NoCalls(), build_echo_registry(), "thanks!", [], full_catalog(), 6, 4000)
 
     assert decision.plan.route == "chat"
     assert decision.chat_requests == 0

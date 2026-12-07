@@ -73,7 +73,7 @@ function applyEvent(event: ChatEvent): boolean {
   } else if (event.type === 'trace') {
     recordLiveTrace(event.seq, event.payload)
   } else if (event.type === 'message_saved') {
-    store.setSaved(event.payload.citations ?? [], event.payload.extra ?? null)
+    store.setSaved(event.payload.citations ?? [], event.payload.extra ?? null, event.payload.tool ?? null)
     rememberSavedReply(event.payload.message_id, event.payload.citations ?? [])
   } else if (event.type === 'error') {
     store.fail({

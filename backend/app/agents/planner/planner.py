@@ -10,6 +10,7 @@ from app.llm.types import ChatMessage, Tier
 
 PLANNER_TIER: Tier = "router"
 HISTORY_MESSAGE_CHARACTERS = 400
+MAX_EXAMPLES_PER_TOOL = 3
 
 ROUTE_GUIDE = (
     "Routes:\n"
@@ -36,6 +37,15 @@ PLANNER_RULES = (
 )
 
 
+def tool_examples(catalog: PlannerCatalog) -> str:
+    lines = [
+        f'- "{example}" -> route tool, tool_call {tool["name"]}'
+        for tool in catalog.tools
+        for example in tool.get("examples", [])[:MAX_EXAMPLES_PER_TOOL]
+    ]
+    return "Routing examples:\n" + "\n".join(lines) + "\n" if lines else ""
+
+
 def planner_instructions(catalog: PlannerCatalog, max_characters: int) -> str:
     has_tools = catalog.has_tools
     return (
@@ -45,6 +55,7 @@ def planner_instructions(catalog: PlannerCatalog, max_characters: int) -> str:
         + (TOOL_ROUTE_GUIDE if has_tools else "")
         + HYBRID_GUIDE.format(tool_part=" and tool" if has_tools else "")
         + PLANNER_RULES.format(tools_rule=" and tools" if has_tools else "")
+        + tool_examples(catalog)
         + "\n"
         + render_catalog(catalog, max_characters)
     )
