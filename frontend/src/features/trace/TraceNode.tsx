@@ -75,6 +75,7 @@ export function TraceNode({ data }: NodeProps<TraceFlowNode>) {
       )}
       <Handle type="source" position={Position.Bottom} id="bottom" className={handleClass} isConnectable={false} />
       <Handle type="source" position={Position.Right} id="right" className={handleClass} isConnectable={false} />
+      <Handle type="target" position={Position.Bottom} id="bottom-in" className={handleClass} isConnectable={false} />
     </>
   )
 }

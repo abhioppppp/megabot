@@ -14,7 +14,13 @@ from app.agents.planner.schema import (
     PlanRoute,
     ToolCallRequest,
 )
-from app.agents.rag import RagContext, gather_sources, rag_answer
+from app.agents.rag import (
+    RagContext,
+    RagState,
+    answer_without_sources,
+    gather_sources,
+    generate,
+)
 from app.agents.sql import (
     SqlContext,
     SqlState,
@@ -34,7 +40,7 @@ CHAT_TIER: Tier = "answer"
 PASSAGE_CONTEXT_CHARACTERS = 800
 
 CHAT_SYSTEM_PROMPT = (
-    "You are Megabot, a helpful assistant. Answer clearly and concisely. "
+    "You are GenWorksBot, a helpful assistant. Answer clearly and concisely. "
     "Use Markdown for structure and fenced code blocks with a language tag for code."
 )
 
@@ -132,9 +138,34 @@ def source_summary(sources: list[NumberedSource]) -> list[dict[str, Any]]:
     return [{"n": source.n, "filename": source.filename, "page": source.page} for source in sources]
 
 
+def hands_off_to_chat(state: GraphState) -> bool:
+    return state.get("mode_override", "auto") == "auto"
+
+
+async def answer_or_hand_off(state: GraphState, ctx: GraphContext, agent: RagContext) -> RagState | None:
+    rag_state = await gather_sources(agent, turn_query(state), state["user_id"], ctx.document_ids)
+    if rag_state.no_sources_reason is not None:
+        return None if hands_off_to_chat(state) else await answer_without_sources_state(agent, rag_state)
+    await generate(agent, rag_state)
+    return rag_state
+
+
+async def answer_without_sources_state(agent: RagContext, rag_state: RagState) -> RagState:
+    await answer_without_sources(agent, rag_state.no_sources_reason or "no relevant sources")
+    return rag_state
+
+
+def chat_handoff_result(agent: RagContext) -> dict[str, Any]:
+    reason = agent.state.no_sources_reason if agent.state is not None else None
+    result: dict[str, Any] = {"sources": [], "reason": reason, "handoff": "chat_node"}
+    return {"doc_result": result, "answered": False}
+
+
 async def answer_from_documents(state: GraphState, ctx: GraphContext) -> dict[str, Any]:
     agent = rag_context(ctx, ctx.output.parts)
-    rag_state = await rag_answer(agent, turn_query(state), state["user_id"], ctx.document_ids)
+    rag_state = await answer_or_hand_off(state, ctx, agent)
+    if rag_state is None:
+        return chat_handoff_result(agent)
     ctx.output.citations = agent.citations()
     ctx.output.sources = rag_state.sources
     result = {"sources": source_summary(rag_state.sources), "reason": rag_state.no_sources_reason}
@@ -268,11 +299,21 @@ def chat_messages(state: GraphState, ctx: GraphContext) -> list[ChatMessage]:
     ]
 
 
+def rag_handed_off(state: GraphState) -> bool:
+    return (state.get("doc_result") or {}).get("handoff") == "chat_node"
+
+
+def chat_parent(state: GraphState) -> str:
+    if rag_handed_off(state):
+        return "rag_node"
+    if (state.get("tool_result") or {}).get("no_match"):
+        return "tool_node"
+    return "planner"
+
+
 async def chat_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     ctx = runtime.context
-    tool_result = state.get("tool_result") or {}
-    parent = "tool_node" if tool_result.get("no_match") else "planner"
-    async with trace_step(ctx.run, "chat_node", {"tier": CHAT_TIER}, parent=parent) as step:
+    async with trace_step(ctx.run, "chat_node", {"tier": CHAT_TIER}, parent=chat_parent(state)) as step:
         deltas = aiter(ctx.deps.gateway.chat_stream(chat_messages(state, ctx), CHAT_TIER))
         try:
             async for delta in deltas:

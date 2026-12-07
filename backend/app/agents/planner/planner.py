@@ -39,7 +39,7 @@ PLANNER_RULES = (
 def planner_instructions(catalog: PlannerCatalog, max_characters: int) -> str:
     has_tools = catalog.has_tools
     return (
-        "You are the planner of Megabot, an assistant that answers from the user's own files. "
+        "You are the planner of GenWorksBot, an assistant that answers from the user's own files. "
         "Decide how the user's latest message should be answered.\n\n"
         + ROUTE_GUIDE
         + (TOOL_ROUTE_GUIDE if has_tools else "")

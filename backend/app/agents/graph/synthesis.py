@@ -3,7 +3,7 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
-from app.agents.graph.nodes import PART_NODES, read_plan
+from app.agents.graph.nodes import PART_NODES, rag_handed_off, read_plan
 from app.agents.graph.runtime import GraphContext, GraphState
 from app.agents.planner.schema import Plan, PlanPart
 from app.agents.rag import source_header
@@ -18,7 +18,7 @@ REMEMBERED_ANSWER_CHARACTERS = 2000
 REFUSAL_MESSAGE = "I can't help with that request."
 
 SYNTHESIS_PROMPT = (
-    "You are Megabot. Answer the user's question using only the material below.\n"
+    "You are GenWorksBot. Answer the user's question using only the material below.\n"
     "- Cite document passages with their numbers in square brackets, like [1] or [2][3]. Only cite numbers "
     "that appear in the passages.\n"
     "- Take numbers from the data result exactly as given. The full result table is shown to the user under "
@@ -155,7 +155,7 @@ def synthesis_inputs(state: GraphState, plan: Plan) -> list[str]:
     if not plan.safe:
         return ["planner"]
     tool_result = state.get("tool_result") or {}
-    if plan.route == "chat" or tool_result.get("no_match"):
+    if plan.route == "chat" or tool_result.get("no_match") or rag_handed_off(state):
         return ["chat_node"]
     return [PART_NODES[part] for part in plan.parts()]
 

@@ -24,7 +24,7 @@ NO_ANSWER_MESSAGE = (
 )
 
 RAG_SYSTEM_PROMPT = (
-    "You are Megabot. Answer the user's latest question using only the numbered sources below. "
+    "You are GenWorksBot. Answer the user's latest question using only the numbered sources below. "
     "After every statement that uses a source, cite it with its number in square brackets, like [1] or [2][3]. "
     "Only cite numbers that appear in the sources. If the sources do not contain the answer, say that the "
     "documents do not cover it instead of guessing. Use Markdown for structure.\n\nSources:\n\n"

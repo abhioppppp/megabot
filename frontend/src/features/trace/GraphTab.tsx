@@ -18,6 +18,18 @@ const POSITIONS: Record<GraphNodeId, { x: number; y: number }> = {
 }
 
 const SIDE_EDGES: ReadonlySet<string> = new Set(['rag_node->sql_node', 'tool_node->chat_node'])
+const UNDER_EDGES: ReadonlySet<string> = new Set(['rag_node->chat_node'])
+
+interface EdgeHandles {
+  sourceHandle: string
+  targetHandle: string
+}
+
+function edgeHandles(id: string): EdgeHandles {
+  if (UNDER_EDGES.has(id)) return { sourceHandle: 'bottom', targetHandle: 'bottom-in' }
+  if (SIDE_EDGES.has(id)) return { sourceHandle: 'right', targetHandle: 'left' }
+  return { sourceHandle: 'bottom', targetHandle: 'top' }
+}
 
 const NODE_TYPES: NodeTypes = { trace: TraceNode }
 const EDGE_TYPES: EdgeTypes = { trace: TraceEdge }
@@ -29,14 +41,12 @@ function toNodes(views: GraphNodeView[]): TraceFlowNode[] {
 function toEdges(steps: TraceStep[], reducedMotion: boolean): TraceFlowEdge[] {
   const states = graphEdgeStates(steps)
   return GRAPH_EDGES.map((spec) => {
-    const side = SIDE_EDGES.has(spec.id)
     const state = states[spec.id] ?? 'idle'
     return {
       id: spec.id,
       source: spec.source,
       target: spec.target,
-      sourceHandle: side ? 'right' : 'bottom',
-      targetHandle: side ? 'left' : 'top',
+      ...edgeHandles(spec.id),
       type: 'trace',
       zIndex: state === 'idle' ? 0 : 1,
       data: { state, reducedMotion },

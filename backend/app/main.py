@@ -98,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await engine.dispose()
             logger.info("api_stopped")
 
-    app = FastAPI(title="Megabot API", lifespan=lifespan)
+    app = FastAPI(title="GenWorksBot API", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[resolved_settings.frontend_origin],
