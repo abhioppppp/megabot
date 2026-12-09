@@ -58,7 +58,7 @@ export function RetrievalCard({ step, hits }: { step: TraceStep; hits: Retrieval
                         style={{ width: `${top > 0 ? Math.max(6, (hit.fusedScore / top) * 100) : 0}%` }}
                       />
                     </span>
-                    <span className="w-9 text-right text-[0.64rem] text-muted-foreground tabular-nums">{hit.fusedScore.toFixed(3)}</span>
+                    <span className="w-9 text-right text-3xs text-muted-foreground tabular-nums">{hit.fusedScore.toFixed(3)}</span>
                   </span>
                 </td>
                 <td className="py-1 text-right">

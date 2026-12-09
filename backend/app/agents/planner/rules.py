@@ -16,8 +16,8 @@ SMALL_TALK_PATTERN = re.compile(
     r"^(?:(?:hi|hello|hey|hiya|yo|howdy|greetings|good (?:morning|afternoon|evening|night)|"
     r"thanks|thank you|thankyou|thx|ty|cheers|ok|okay|cool|great|nice|awesome|bye|goodbye|see you|"
     r"how are you|how are you doing|what's up|whats up|sup|who are you|what can you do)"
-    r"(?: (?:there|genworksbot|genworks bot|bot|so much|a lot|again|very much|everyone|all))*)"
-    r"(?: (?:hi|hello|hey|thanks|thank you|genworksbot|genworks bot))*$"
+    r"(?: (?:there|genworxbot|genworx bot|bot|so much|a lot|again|very much|everyone|all))*)"
+    r"(?: (?:hi|hello|hey|thanks|thank you|genworxbot|genworx bot))*$"
 )
 AGGREGATE_WORDS = frozenset({"total", "average", "count", "sum", "per"})
 AGGREGATE_PHRASES = ("how many",)

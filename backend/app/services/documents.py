@@ -23,6 +23,7 @@ from app.ingestion.table_loading import drop_document_tables
 from app.models import Chunk, Dataset, Document, Job
 from app.models.base import insertion_order, new_uuid
 from app.schemas.documents import (
+    ChunkPreviewResponse,
     DatasetTableResponse,
     DocumentDetailsResponse,
     DocumentResponse,
@@ -310,6 +311,10 @@ async def read_source_chunk(
     if row is None:
         return None
     chunk, filename = row
+    return to_source_chunk(chunk, filename)
+
+
+def to_source_chunk(chunk: Chunk, filename: str) -> SourceChunkResponse:
     return SourceChunkResponse(
         chunk_id=chunk.id,
         document_id=chunk.document_id,
@@ -317,6 +322,32 @@ async def read_source_chunk(
         page=chunk.page,
         heading_path=heading_path_from(chunk.chunk_metadata),
         content=chunk.content,
+    )
+
+
+async def first_chunks(
+    session: AsyncSession, user_id: str, document_id: str, limit: int, children_only: bool
+) -> list[Chunk]:
+    query = select(Chunk).where(Chunk.user_id == user_id, Chunk.document_id == document_id)
+    if children_only:
+        query = query.where(Chunk.parent_chunk_id.is_not(None))
+    return list(await session.scalars(query.order_by(Chunk.id).limit(limit)))
+
+
+async def preview_chunks(
+    session: AsyncSession, user_id: str, document_id: str, limit: int
+) -> ChunkPreviewResponse | None:
+    filename = await session.scalar(
+        select(Document.filename).where(Document.id == document_id, Document.user_id == user_id)
+    )
+    if filename is None:
+        return None
+    children, parents = await chunk_counts(session, user_id, document_id)
+    chunks = await first_chunks(session, user_id, document_id, limit, children_only=children > 0)
+    return ChunkPreviewResponse(
+        document_id=document_id,
+        total=children if children > 0 else parents,
+        chunks=[to_source_chunk(chunk, filename) for chunk in chunks],
     )
 
 

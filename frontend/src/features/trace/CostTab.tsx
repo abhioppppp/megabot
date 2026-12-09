@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils'
 function StatTile({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {
   return (
     <div className="rounded-lg border border-trace-border bg-white/[0.02] px-3 py-2.5">
-      <p className="text-[0.66rem] tracking-wider text-muted-foreground uppercase">{label}</p>
+      <p className="text-3xs tracking-wider text-muted-foreground uppercase">{label}</p>
       <p className="mt-1 font-heading text-xl font-semibold text-foreground tabular-nums">{value}</p>
-      {detail !== undefined && <p className="mt-0.5 text-[0.66rem] text-muted-foreground">{detail}</p>}
+      {detail !== undefined && <p className="mt-0.5 text-3xs text-muted-foreground">{detail}</p>}
     </div>
   )
 }
@@ -65,7 +65,7 @@ export function CostTab({ cost }: { cost: CostSummary }) {
         />
       </div>
       <section aria-labelledby="time-per-node" className="grid gap-2">
-        <h3 id="time-per-node" className="text-[0.66rem] tracking-wider text-muted-foreground uppercase">Time per node</h3>
+        <h3 id="time-per-node" className="text-3xs tracking-wider text-muted-foreground uppercase">Time per node</h3>
         <NodeTimeBars cost={cost} />
       </section>
     </div>

@@ -164,7 +164,7 @@ def test_sanitize_keeps_a_valid_three_part_plan() -> None:
     assert dropped == []
 
 
-@pytest.mark.parametrize("message", ["hi", "Hello there!", "thanks a lot", "Good morning, GenWorksBot", "thank you!"])
+@pytest.mark.parametrize("message", ["hi", "Hello there!", "thanks a lot", "Good morning, GenWorxBot", "thank you!"])
 def test_greetings_are_small_talk(message: str) -> None:
     assert is_small_talk(message)
 

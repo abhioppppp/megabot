@@ -1,60 +1,36 @@
-import { AlertCircle, CheckCircle2, Clock, Loader2 } from 'lucide-react'
-import type { ReactNode } from 'react'
-
+import { StatusBadge } from '@/components/kit/Badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DocumentItem } from '@/features/documents/documentsApi'
-import { cn } from '@/lib/utils'
+import { pipelineStages, pipelineSummary } from '@/features/documents/pipeline'
 
-function Chip({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', className)}>
-      {children}
-    </span>
-  )
-}
+type StatusDocument = Pick<DocumentItem, 'status' | 'step' | 'error'>
 
-function stepLabel(step: string | null): string {
-  return step === null ? 'processing' : `processing · ${step.replaceAll('_', ' ')}`
-}
-
-function FailedChip({ error }: { error: string | null }) {
+function FailedChip({ document }: { document: StatusDocument }) {
+  const summary = pipelineSummary(pipelineStages(document))
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="cursor-help" />}>
-        <Chip className="bg-destructive/10 text-destructive">
-          <AlertCircle className="size-3" />
-          failed
-        </Chip>
+      <TooltipTrigger asChild>
+        <StatusBadge tone="error" tabIndex={0} className="cursor-help focus-visible:outline-2">
+          Failed
+        </StatusBadge>
       </TooltipTrigger>
-      <TooltipContent className="max-w-sm whitespace-normal">{error ?? 'Unknown error'}</TooltipContent>
+      <TooltipContent className="max-w-sm whitespace-normal">
+        {summary}: {document.error ?? 'unknown error'}
+      </TooltipContent>
     </Tooltip>
   )
 }
 
-export function StatusChip({ document }: { document: DocumentItem }) {
+export function StatusChip({ document }: { document: StatusDocument }) {
   switch (document.status) {
     case 'ready':
-      return (
-        <Chip className="bg-green/10 text-green">
-          <CheckCircle2 className="size-3" />
-          ready
-        </Chip>
-      )
+      return <StatusBadge tone="success">Ready</StatusBadge>
     case 'processing':
-      return (
-        <Chip className="bg-violet/15 text-violet-soft">
-          <Loader2 className="size-3 animate-spin" />
-          {stepLabel(document.step)}
-        </Chip>
-      )
+      return <StatusBadge tone="running">{pipelineSummary(pipelineStages(document))}</StatusBadge>
     case 'failed':
-      return <FailedChip error={document.error} />
-    default:
-      return (
-        <Chip className="bg-muted text-muted-foreground">
-          <Clock className="size-3" />
-          queued
-        </Chip>
-      )
+      return <FailedChip document={document} />
+    case 'uploaded':
+    case 'queued':
+      return <StatusBadge tone="pending">Queued</StatusBadge>
   }
 }

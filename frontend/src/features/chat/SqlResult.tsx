@@ -7,14 +7,15 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, BarChart3, ChevronRight, Database, Table2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { lazy, Suspense, useMemo, useState } from 'react'
 
+import { Button } from '@/components/kit/Button'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import type { SqlResultExtra, SqlValue } from '@/features/chat/chatApi'
 import { MarkdownMessage } from '@/features/chat/MarkdownMessage'
-import { barChartSpec, formatSqlValue, type BarChartSpec } from '@/features/chat/sqlChart'
+import { barChartSpec, formatSqlValue } from '@/features/chat/sqlChart'
+
+const SqlBarChart = lazy(() => import('@/features/chat/SqlBarChart'))
 
 type ResultRow = SqlValue[]
 
@@ -90,22 +91,6 @@ function ResultTable({ result }: { result: SqlResultExtra }) {
   )
 }
 
-function ResultChart({ spec }: { spec: BarChartSpec }) {
-  return (
-    <div className="h-64 w-full rounded-md border border-border p-2">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={spec.points} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-          <YAxis tick={{ fontSize: 11 }} width={56} />
-          <Tooltip formatter={(value) => [formatSqlValue(typeof value === 'number' ? value : null), spec.valueColumn]} />
-          <Bar dataKey="value" fill="var(--color-primary)" radius={[3, 3, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
 function rowSummary(result: SqlResultExtra): string {
   const shown = result.rows.length
   const total = result.truncated ? `${result.row_count}+` : String(result.row_count)
@@ -170,7 +155,13 @@ export function SqlResult({ result }: { result: SqlResultExtra }) {
               </Button>
             )}
           </div>
-          {showChart && chart !== null ? <ResultChart spec={chart} /> : <ResultTable result={result} />}
+          {showChart && chart !== null ? (
+            <Suspense fallback={<div className="h-64 w-full animate-pulse rounded-md border border-border bg-white/5" />}>
+              <SqlBarChart spec={chart} />
+            </Suspense>
+          ) : (
+            <ResultTable result={result} />
+          )}
         </>
       )}
       <SqlCode result={result} />

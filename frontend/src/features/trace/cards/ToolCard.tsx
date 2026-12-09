@@ -51,7 +51,7 @@ export function ToolCard({ step }: { step: TraceStep }) {
           ]}
         />
         {'output' in step.output && (
-          <pre className="max-h-48 overflow-auto rounded-md border border-trace-border bg-black/30 p-2 text-[0.68rem] whitespace-pre-wrap text-route-tool">
+          <pre className="max-h-48 overflow-auto rounded-md border border-trace-border bg-black/30 p-2 text-2xs whitespace-pre-wrap text-route-tool">
             {preview(step.output.output)}
           </pre>
         )}

@@ -1,11 +1,17 @@
-import { deleteJson, getJson, postJson } from '@/lib/api'
+import { deleteJson, getJson, patchJson, postJson, putJson } from '@/lib/api'
 import { postEventStream } from '@/lib/sse'
 import type { ChatMode } from '@/stores/chatOptionsStore'
 
 export interface Thread {
   id: string
   title: string
+  pinned_at: string | null
   created_at: string
+}
+
+export interface ThreadUpdate {
+  title?: string
+  pinned?: boolean
 }
 
 export interface Citation {
@@ -67,6 +73,8 @@ export interface ToolResultExtra {
   links: WebLink[]
 }
 
+export type MessageFeedback = 'up' | 'down'
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
@@ -74,7 +82,13 @@ export interface ChatMessage {
   citations: Citation[]
   extra: SqlResultExtra | null
   tool?: ToolResultExtra | null
+  feedback?: MessageFeedback | null
   created_at: string
+}
+
+interface FeedbackResponse {
+  message_id: string
+  feedback: MessageFeedback | null
 }
 
 export interface RetrievalOptions {
@@ -150,6 +164,10 @@ export function createThread(): Promise<Thread> {
   return postJson<Thread>('/threads', {})
 }
 
+export function updateThread(threadId: string, update: ThreadUpdate): Promise<Thread> {
+  return patchJson<Thread>(`/threads/${threadId}`, update)
+}
+
 export function deleteThread(threadId: string): Promise<void> {
   return deleteJson(`/threads/${threadId}`)
 }
@@ -162,24 +180,40 @@ export function getSourceChunk(documentId: string, chunkId: number): Promise<Sou
   return getJson<SourceChunk>(`/documents/${documentId}/chunks/${chunkId}`)
 }
 
-function chatRequestBody(content: string, options: RetrievalOptions): Record<string, unknown> {
+function retrievalBody(options: RetrievalOptions): Record<string, unknown> {
   if (options.mode === 'documents') {
-    return { content, mode: options.mode, document_ids: options.documentIds }
+    return { mode: options.mode, document_ids: options.documentIds }
   }
-  return { content, mode: options.mode }
+  return { mode: options.mode }
 }
 
-export async function* streamChat(
-  threadId: string,
-  content: string,
-  options: RetrievalOptions,
-  signal: AbortSignal,
-): AsyncGenerator<ChatEvent> {
-  const body = chatRequestBody(content, options)
-  for await (const message of postEventStream(`/threads/${threadId}/chat`, body, signal)) {
+async function* streamEvents(path: string, body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  for await (const message of postEventStream(path, body, signal)) {
     const parsed: unknown = JSON.parse(message.data)
     if (isChatEvent(parsed)) {
       yield parsed
     }
   }
+}
+
+export function streamChat(
+  threadId: string,
+  content: string,
+  options: RetrievalOptions,
+  signal: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  return streamEvents(`/threads/${threadId}/chat`, { content, ...retrievalBody(options) }, signal)
+}
+
+export function streamRegenerate(threadId: string, options: RetrievalOptions, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  return streamEvents(`/threads/${threadId}/regenerate`, retrievalBody(options), signal)
+}
+
+export async function setMessageFeedback(
+  threadId: string,
+  messageId: string,
+  value: MessageFeedback | null,
+): Promise<MessageFeedback | null> {
+  const response = await putJson<FeedbackResponse>(`/threads/${threadId}/messages/${messageId}/feedback`, { value })
+  return response.feedback
 }

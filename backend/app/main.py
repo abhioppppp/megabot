@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
+import httpx
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +25,7 @@ from app.db.startup_checks import run_startup_checks
 from app.ingestion.pipeline import IngestionServices
 from app.ingestion.pool import ParserPool
 from app.ingestion.worker import IngestionSignal, IngestionWorker
+from app.llm.fake_openrouter import build_fake_openrouter_client
 from app.llm.services import LLMServices, build_llm_services
 from app.services.chat import ActiveRuns
 
@@ -33,6 +35,13 @@ logger = structlog.get_logger(__name__)
 async def prepare_checkpointer(checkpointer: AsyncSqliteSaver) -> None:
     await checkpointer.conn.execute("PRAGMA journal_mode=WAL")
     await checkpointer.setup()
+
+
+def openrouter_client(settings: Settings) -> httpx.AsyncClient | None:
+    if not settings.e2e_fake_llm:
+        return None
+    logger.warning("e2e_fake_llm_enabled", detail="Model calls are answered by a canned fake, not OpenRouter")
+    return build_fake_openrouter_client(settings)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -57,7 +66,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             await run_startup_checks(engine, session_factory, resolved_settings)
             initialize_datasets_database(resolved_settings.datasets_db_path)
-            llm_services = build_llm_services(resolved_settings, engine, session_factory)
+            llm_services = build_llm_services(
+                resolved_settings, engine, session_factory, http_client=openrouter_client(resolved_settings)
+            )
             app.state.llm_services = llm_services
             checkpointer = await exit_stack.enter_async_context(
                 AsyncSqliteSaver.from_conn_string(str(resolved_settings.checkpoints_db_path))
@@ -103,7 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await engine.dispose()
             logger.info("api_stopped")
 
-    app = FastAPI(title="GenWorksBot API", lifespan=lifespan)
+    app = FastAPI(title="GenWorxBot API", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[resolved_settings.frontend_origin],
