@@ -1,33 +1,27 @@
-import { Sparkles } from 'lucide-react'
+import { ArrowDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useShallow } from 'zustand/react/shallow'
 
+import { Button } from '@/components/kit/Button'
+import { preloadAnswerChunks } from '@/features/chat/answerChunks'
 import type { Citation, ChatMessage, RetrievalOptions, SqlResultExtra, ToolResultExtra } from '@/features/chat/chatApi'
 import { ChatNotice } from '@/features/chat/ChatNotice'
 import { Composer } from '@/features/chat/Composer'
 import { MessageList, type DisplayMessage } from '@/features/chat/MessageList'
+import { streamAnnouncement } from '@/features/chat/streamAnnouncement'
 import { useMessages } from '@/features/chat/queries'
+import { useRetrievalOptions } from '@/features/chat/retrievalOptions'
 import { SourceDrawer } from '@/features/chat/SourceDrawer'
-import { useSendMessage } from '@/features/chat/useSendMessage'
+import { findLastQuestion, useRegenerate, useSendMessage } from '@/features/chat/useSendMessage'
+import { WelcomeScreen } from '@/features/chat/WelcomeScreen'
+import { readPlan, type PlanRoute } from '@/features/trace/planView'
+import { useRunSteps } from '@/features/trace/useRunTrace'
 import { useStickToBottom } from '@/hooks/useStickToBottom'
+import { focusComposerSoon } from '@/lib/domIds'
+import { useChatOptionsStore } from '@/stores/chatOptionsStore'
 import { useChatStreamStore } from '@/stores/chatStreamStore'
-
-function EmptyState() {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-      <div className="aurora-gradient flex size-12 items-center justify-center rounded-2xl text-white shadow-[0_0_40px_rgba(124,92,255,0.45)]">
-        <Sparkles className="size-6" aria-hidden="true" />
-      </div>
-      <h1 className="font-heading text-2xl font-semibold text-foreground">
-        Ask <span className="aurora-text-gradient">anything</span>
-      </h1>
-      <p className="max-w-md text-sm">
-        GenWorksBot plans each answer: it reads your documents, queries your tables or calls a tool, and shows every step in the trace panel.
-      </p>
-    </div>
-  )
-}
+import { composerDraftKey, useComposerStore } from '@/stores/composerStore'
 
 function MissingThread() {
   return (
@@ -52,17 +46,24 @@ function useThreadStream(threadId: string | undefined) {
       tool: state.tool,
       status: state.status,
       error: state.error,
+      failedQuestion: state.failedQuestion,
+      failedRunId: state.failedRunId,
       finishedAt: state.finishedAt,
       stop: state.stop,
       clearDraft: state.clearDraft,
+      dismissError: state.dismissError,
     })),
   )
   return { ...stream, isCurrent: stream.threadId === (threadId ?? null) }
 }
 
+function messageKey(role: DisplayMessage['role'], index: number): string {
+  return `${role}-${index}`
+}
+
 function toDisplayMessages(saved: ChatMessage[]): DisplayMessage[] {
-  return saved.map((message) => ({
-    key: message.id,
+  return saved.map((message, index) => ({
+    key: messageKey(message.role, index),
     messageId: message.role === 'assistant' ? message.id : null,
     runId: null,
     streaming: false,
@@ -71,10 +72,12 @@ function toDisplayMessages(saved: ChatMessage[]): DisplayMessage[] {
     citations: message.citations,
     extra: message.extra,
     tool: message.tool ?? null,
+    feedback: message.feedback ?? null,
   }))
 }
 
 interface DraftInput {
+  firstIndex: number
   pendingUserText: string | null
   assistantText: string
   citations: Citation[]
@@ -89,7 +92,7 @@ function draftMessages(draft: DraftInput): DisplayMessage[] {
     return []
   }
   const user: DisplayMessage = {
-    key: 'draft-user',
+    key: messageKey('user', draft.firstIndex),
     messageId: null,
     runId: null,
     streaming: false,
@@ -98,12 +101,13 @@ function draftMessages(draft: DraftInput): DisplayMessage[] {
     citations: [],
     extra: null,
     tool: null,
+    feedback: null,
   }
   if (draft.assistantText === '' && !draft.streaming && draft.runId === null) {
     return [user]
   }
   const assistant: DisplayMessage = {
-    key: 'draft-assistant',
+    key: messageKey('assistant', draft.firstIndex + 1),
     messageId: null,
     runId: draft.runId,
     streaming: draft.streaming,
@@ -112,28 +116,66 @@ function draftMessages(draft: DraftInput): DisplayMessage[] {
     citations: draft.citations,
     extra: draft.extra,
     tool: draft.tool,
+    feedback: null,
   }
   return [user, assistant]
+}
+
+function useFailedRoute(failedRunId: string | null): PlanRoute | null {
+  const steps = useRunSteps(failedRunId)
+  return readPlan(steps)?.route ?? null
+}
+
+function ScrollToBottomButton({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="rise-in glass-strong pointer-events-auto rounded-full shadow-float"
+        onClick={onClick}
+      >
+        <ArrowDown aria-hidden="true" />
+        Jump to latest
+      </Button>
+    </div>
+  )
 }
 
 export function ChatView({ threadId }: { threadId: string | undefined }) {
   const messagesQuery = useMessages(threadId)
   const stream = useThreadStream(threadId)
   const sendMessage = useSendMessage(threadId)
+  const regenerate = useRegenerate(threadId)
+  const readRetrievalOptions = useRetrievalOptions()
+  const mode = useChatOptionsStore((state) => state.mode)
+  const setMode = useChatOptionsStore((state) => state.setMode)
+  const setComposerDraft = useComposerStore((state) => state.setDraft)
   const { clearDraft, isCurrent, status, finishedAt, pendingUserText } = stream
   const [openCitation, setOpenCitation] = useState<Citation | null>(null)
+  const { containerRef, contentRef, handleScroll, stickToBottom, atBottom } = useStickToBottom()
+  const failedRoute = useFailedRoute(isCurrent ? stream.failedRunId : null)
+
+  useEffect(preloadAnswerChunks, [])
+
+  const refreshedAfterFinish = messagesQuery.dataUpdatedAt >= finishedAt
+  const draftSettled = status === 'finished' && refreshedAfterFinish
 
   useEffect(() => {
-    const refreshedAfterFinish = messagesQuery.dataUpdatedAt >= finishedAt
-    if (isCurrent && status === 'finished' && pendingUserText !== null && refreshedAfterFinish) {
+    if (isCurrent && draftSettled && pendingUserText !== null) {
       clearDraft()
     }
-  }, [isCurrent, status, finishedAt, pendingUserText, messagesQuery.dataUpdatedAt, clearDraft])
+  }, [isCurrent, draftSettled, pendingUserText, clearDraft])
 
   const isStreaming = status === 'streaming'
   const messages = useMemo(() => {
     const saved = toDisplayMessages(messagesQuery.data ?? [])
+    if (!isCurrent || draftSettled) {
+      return saved
+    }
     const drafts = draftMessages({
+      firstIndex: saved.length,
       pendingUserText: stream.pendingUserText,
       assistantText: stream.assistantText,
       citations: stream.citations,
@@ -142,10 +184,11 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
       runId: stream.runId,
       streaming: isStreaming,
     })
-    return isCurrent ? [...saved, ...drafts] : saved
+    return [...saved, ...drafts]
   }, [
     messagesQuery.data,
     isCurrent,
+    draftSettled,
     isStreaming,
     stream.pendingUserText,
     stream.assistantText,
@@ -156,33 +199,77 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
   ])
 
   const visibleError = isCurrent ? stream.error : null
-  const { containerRef, handleScroll, stickToBottom } = useStickToBottom(
-    `${messages.length}:${stream.assistantText.length}:${visibleError?.code ?? ''}`,
-  )
+  const announcement = isCurrent ? streamAnnouncement(status, stream.assistantText, visibleError !== null) : ''
 
-  function handleSend(content: string, options: RetrievalOptions) {
+  function handleSend(content: string, options: RetrievalOptions = readRetrievalOptions()) {
     stickToBottom()
     void sendMessage(content, options)
   }
 
-  if (messagesQuery.isError) {
-    return <MissingThread />
+  function handleRegenerate() {
+    stickToBottom()
+    void regenerate(readRetrievalOptions())
   }
+
+  function handleRetry() {
+    const saved = messagesQuery.data ?? []
+    const lastQuestion = saved[findLastQuestion(saved)]
+    const question = stream.failedQuestion
+    if (question === null || lastQuestion?.content === question) {
+      handleRegenerate()
+      return
+    }
+    handleSend(question)
+  }
+
+  function handlePickSuggestion(prompt: string) {
+    setComposerDraft(composerDraftKey(threadId), prompt)
+    focusComposerSoon()
+  }
+
+  const showWelcome = messages.length === 0 && !messagesQuery.isLoading && !messagesQuery.isError
 
   return (
     <div className="flex h-full flex-col">
-      <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-3xl min-w-0 flex-col gap-6 px-6 py-8">
-          {messages.length === 0 && !messagesQuery.isLoading ? (
-            <EmptyState />
-          ) : (
-            <MessageList messages={messages} threadId={threadId} openSource={setOpenCitation} />
-          )}
-          {visibleError !== null && <ChatNotice error={visibleError} />}
+      <div className="relative min-h-0 flex-1">
+        <div ref={containerRef} onScroll={handleScroll} className="h-full overflow-y-auto">
+          <div
+            ref={contentRef}
+            className="mx-auto flex min-h-full w-full max-w-3xl min-w-0 flex-col gap-6 px-6 py-8"
+          >
+            {messagesQuery.isError ? (
+              <MissingThread />
+            ) : showWelcome ? (
+              <WelcomeScreen onPick={handlePickSuggestion} />
+            ) : (
+              <MessageList
+                messages={messages}
+                threadId={threadId}
+                openSource={setOpenCitation}
+                canRegenerate={!isStreaming && threadId !== undefined}
+                onRegenerate={handleRegenerate}
+                scrollRef={containerRef}
+              />
+            )}
+            {visibleError !== null && (
+              <ChatNotice
+                error={visibleError}
+                mode={mode}
+                failedRoute={failedRoute}
+                onRetry={handleRetry}
+                onDismiss={stream.dismissError}
+                onSwitchMode={setMode}
+              />
+            )}
+          </div>
+        </div>
+        {!atBottom && <ScrollToBottomButton onClick={() => stickToBottom(true)} />}
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
         </div>
       </div>
       <div className="px-6 pt-2 pb-5">
-        <Composer isStreaming={isStreaming} onSend={handleSend} onStop={stream.stop} />
+        <Composer threadId={threadId} isStreaming={isStreaming} onSend={handleSend} onStop={stream.stop} />
       </div>
       <SourceDrawer citation={openCitation} onClose={() => setOpenCitation(null)} />
     </div>

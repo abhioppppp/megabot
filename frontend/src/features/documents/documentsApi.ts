@@ -1,4 +1,4 @@
-import { deleteJson, getJson, postForm, postJson } from '@/lib/api'
+import { deleteJson, getJson, postForm, postFormWithProgress, postJson, type UploadProgressHandler } from '@/lib/api'
 
 export type DocumentStatus = 'uploaded' | 'queued' | 'processing' | 'ready' | 'failed'
 export type DetectedType = 'structured' | 'unstructured' | 'hybrid' | 'unknown'
@@ -94,6 +94,17 @@ export async function uploadDocuments(files: File[]): Promise<UploadResult[]> {
   return (await postForm<UploadDocumentsResponse>('/documents', form)).results
 }
 
+export async function uploadDocument(file: File, onProgress: UploadProgressHandler): Promise<UploadResult> {
+  const form = new FormData()
+  form.append('files', file)
+  const response = await postFormWithProgress<UploadDocumentsResponse>('/documents', form, onProgress)
+  const result = response.results[0]
+  if (result === undefined) {
+    throw new Error('The server did not report a result for this file.')
+  }
+  return result
+}
+
 export function deleteDocument(documentId: string): Promise<void> {
   return deleteJson(`/documents/${documentId}`)
 }
@@ -110,4 +121,23 @@ export function reindexDocument({ documentId, routeOverride }: ReindexRequest): 
 
 export function getDocumentDetails(documentId: string): Promise<DocumentDetails> {
   return getJson<DocumentDetails>(`/documents/${documentId}/details`)
+}
+
+export interface SourceChunkPreview {
+  chunk_id: number
+  document_id: string
+  filename: string
+  page: number | null
+  heading_path: string[]
+  content: string
+}
+
+export interface ChunkPreview {
+  document_id: string
+  total: number
+  chunks: SourceChunkPreview[]
+}
+
+export function getChunkPreview(documentId: string, limit: number): Promise<ChunkPreview> {
+  return getJson<ChunkPreview>(`/documents/${documentId}/chunks?limit=${limit}`)
 }

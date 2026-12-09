@@ -76,7 +76,7 @@ DOCUMENT_CONTEXT_PROMPT = (
 )
 
 ANSWER_PROMPT = (
-    "You are GenWorksBot. Answer the user's question in two or three sentences using only the SQL result "
+    "You are GenWorxBot. Answer the user's question in two or three sentences using only the SQL result "
     "below. State the key numbers directly and name the source tables by their file names. If the "
     "result has no rows, say that nothing matched. Do not repeat the SQL and do not invent values."
 )

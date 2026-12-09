@@ -49,11 +49,10 @@ interface TimelineTabProps {
 
 export function TimelineTab({ steps, citations, live }: TimelineTabProps) {
   const items = buildTimeline(steps, citations)
-  const version = live ? `${steps.length}:${steps.filter((step) => step.status === 'running').length}` : 'static'
-  const { containerRef, handleScroll } = useStickToBottom(version)
+  const { containerRef, contentRef, handleScroll } = useStickToBottom<HTMLOListElement>()
   return (
     <div ref={containerRef} onScroll={handleScroll} className="h-full overflow-y-auto px-3 py-3">
-      <ol role="log" aria-live="polite" aria-label="Trace events" className="grid gap-1.5">
+      <ol ref={contentRef} role="log" aria-live={live ? 'polite' : 'off'} aria-label="Trace events" className="grid gap-1.5">
         {items.map((item) => (
           <TimelineEntry key={item.key} item={item} />
         ))}

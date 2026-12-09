@@ -1,31 +1,65 @@
-import { useEffect } from 'react'
-import { Outlet, useMatch } from 'react-router'
+import { lazy, Suspense, useEffect } from 'react'
+import { Outlet, useLocation } from 'react-router'
 
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { SkeletonText } from '@/components/kit/Skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { TracePanel } from '@/features/trace/TracePanel'
-import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { DOCKED_SIDEBAR_QUERY, DOCKED_TRACE_PANEL_QUERY } from '@/lib/breakpoints'
+import { LazyDocumentsSheet } from '@/features/documents/LazyDocumentsSheet'
+import { LazyCommandPalette, LazyShortcutsDialog } from '@/features/shell/LazyShellDialogs'
+import { useGlobalShortcuts } from '@/features/shell/useGlobalShortcuts'
+import { useQuotaWarnings } from '@/features/shell/useQuotaWarnings'
+import { useShellCommands } from '@/features/shell/useShellCommands'
 import { useLayoutStore } from '@/stores/layoutStore'
 
+const TracePanel = lazy(() => import('@/features/trace/TracePanel').then((module) => ({ default: module.TracePanel })))
+
+function LazyTracePanel({ onClose }: { onClose: () => void }) {
+  return (
+    <Suspense fallback={<SkeletonText lines={6} className="p-4" />}>
+      <TracePanel onClose={onClose} />
+    </Suspense>
+  )
+}
+
 const DRAWER_SURFACE = 'border-glass-border bg-[#0d1018]/95 p-0 backdrop-blur-xl'
+
+function keepEscapeInTextFields(event: KeyboardEvent) {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+    event.preventDefault()
+  }
+}
+
+function useCloseDrawerWhenDocked(docked: boolean, close: (open: boolean) => void) {
+  useEffect(() => {
+    if (docked) {
+      close(false)
+    }
+  }, [docked, close])
+}
 
 function SidebarArea({ docked }: { docked: boolean }) {
   const open = useLayoutStore((state) => state.sidebarDrawerOpen)
   const setOpen = useLayoutStore((state) => state.setSidebarDrawerOpen)
+  useCloseDrawerWhenDocked(docked, setOpen)
   if (docked) {
     return (
-      <aside className="w-[264px] shrink-0 border-r border-glass-border bg-sidebar backdrop-blur-[20px]">
+      <aside className="w-[272px] shrink-0 border-r border-glass-border bg-sidebar backdrop-blur-[20px]">
         <Sidebar />
       </aside>
     )
   }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="left" className={`${DRAWER_SURFACE} data-[side=left]:w-[264px]`}>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        className={`${DRAWER_SURFACE} w-[min(300px,88vw)] sm:max-w-[300px]`}
+        onEscapeKeyDown={keepEscapeInTextFields}
+      >
         <SheetTitle className="sr-only">Navigation</SheetTitle>
-        <Sidebar onNavigate={() => setOpen(false)} />
+        <Sidebar onNavigate={() => setOpen(false)} onClose={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   )
@@ -36,10 +70,11 @@ function TraceArea({ docked }: { docked: boolean }) {
   const drawerOpen = useLayoutStore((state) => state.traceDrawerOpen)
   const setPanelOpen = useLayoutStore((state) => state.setTracePanelOpen)
   const setDrawerOpen = useLayoutStore((state) => state.setTraceDrawerOpen)
+  useCloseDrawerWhenDocked(docked, setDrawerOpen)
   if (docked) {
     return panelOpen ? (
       <aside className="w-[440px] shrink-0 border-l border-trace-border">
-        <TracePanel onClose={() => setPanelOpen(false)} />
+        <LazyTracePanel onClose={() => setPanelOpen(false)} />
       </aside>
     ) : null
   }
@@ -48,63 +83,45 @@ function TraceArea({ docked }: { docked: boolean }) {
       <SheetContent
         side="right"
         showCloseButton={false}
-        className={`${DRAWER_SURFACE} data-[side=right]:w-[440px] data-[side=right]:max-w-[92vw] data-[side=right]:sm:max-w-[440px]`}
+        className={`${DRAWER_SURFACE} w-full max-w-[min(440px,100vw)] sm:max-w-[440px]`}
       >
         <SheetTitle className="sr-only">Reasoning trace</SheetTitle>
-        <TracePanel onClose={() => setDrawerOpen(false)} />
+        <LazyTracePanel onClose={() => setDrawerOpen(false)} />
       </SheetContent>
     </Sheet>
   )
 }
 
-function isTraceShortcut(event: KeyboardEvent): boolean {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === '.'
-}
-
-function useTraceShortcut(enabled: boolean, docked: boolean) {
-  const toggleTrace = useLayoutStore((state) => state.toggleTrace)
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (isTraceShortcut(event)) {
-        event.preventDefault()
-        toggleTrace(docked)
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [enabled, docked, toggleTrace])
-}
-
 export function AppShell() {
-  const sidebarDocked = useMediaQuery(DOCKED_SIDEBAR_QUERY)
-  const traceDocked = useMediaQuery(DOCKED_TRACE_PANEL_QUERY)
-  const onDocuments = useMatch('/documents') !== null
-  const onSettings = useMatch('/settings') !== null
-  const showsTrace = !onDocuments && !onSettings
-  const traceOpen = useLayoutStore((state) => (traceDocked ? state.tracePanelOpen : state.traceDrawerOpen))
-  const toggleTrace = useLayoutStore((state) => state.toggleTrace)
+  const commands = useShellCommands()
+  const { layout } = commands
+  const { pathname } = useLocation()
   const openSidebar = useLayoutStore((state) => state.setSidebarDrawerOpen)
-  useTraceShortcut(showsTrace, traceDocked)
+  useGlobalShortcuts(commands)
+  useQuotaWarnings()
 
   return (
     <div className="flex h-dvh overflow-hidden text-foreground">
-      <SidebarArea docked={sidebarDocked} />
+      <SidebarArea docked={layout.sidebarDocked} />
       <main className="flex min-w-0 flex-1 flex-col">
         <TopBar
-          showSidebarButton={!sidebarDocked}
-          showTraceButton={showsTrace}
-          traceOpen={traceOpen}
+          showSidebarButton={!layout.sidebarDocked}
+          showTraceButton={layout.showsTrace}
+          traceOpen={layout.traceOpen}
           onOpenSidebar={() => openSidebar(true)}
-          onToggleTrace={() => toggleTrace(traceDocked)}
+          onOpenPalette={commands.togglePalette}
+          onToggleTrace={commands.toggleTrace}
         />
         <div className="min-h-0 flex-1">
-          <Outlet />
+          <ErrorBoundary variant="region" resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </div>
       </main>
-      {showsTrace && <TraceArea docked={traceDocked} />}
+      {layout.showsTrace && <TraceArea docked={layout.traceDocked} />}
+      <LazyCommandPalette commands={commands} />
+      <LazyDocumentsSheet />
+      <LazyShortcutsDialog />
     </div>
   )
 }

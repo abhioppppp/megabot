@@ -1,8 +1,9 @@
-import { Database, ExternalLink, FileText, Wrench } from 'lucide-react'
+import { ExternalLink, FileText, Wrench } from 'lucide-react'
 
 import type { Citation, SqlResultExtra, WebLink } from '@/features/chat/chatApi'
 import type { OpenSource } from '@/features/chat/Citations'
 import { sourceLabel } from '@/features/chat/retrievalOptions'
+import { CitationPreview, SqlSourcePreview } from '@/features/chat/SourcePreviews'
 import { describeValue } from '@/features/trace/format'
 
 export interface ToolCallChip {
@@ -35,24 +36,22 @@ export function SourceChips({ citations, extra, tools, links = [], openSource }:
     <ul aria-label="Sources" className="flex flex-wrap gap-1.5">
       {ordered.map((citation) => (
         <li key={`doc-${citation.n}`} className="max-w-full">
-          <button
-            type="button"
-            onClick={() => openSource(citation)}
-            title={citation.snippet}
-            className={`${CHIP} border-route-documents/40 bg-route-documents/10 text-route-documents hover:bg-route-documents/20`}
-          >
-            <span className="font-semibold tabular-nums">{citation.n}</span>
-            <FileText className="size-3 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 truncate">{sourceLabel(citation)}</span>
-          </button>
+          <CitationPreview citation={citation} onOpen={() => openSource(citation)}>
+            <button
+              type="button"
+              onClick={() => openSource(citation)}
+              className={`${CHIP} border-route-documents/40 bg-route-documents/10 text-route-documents hover:bg-route-documents/20`}
+            >
+              <span className="font-semibold tabular-nums">{citation.n}</span>
+              <FileText className="size-3 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate">{sourceLabel(citation)}</span>
+            </button>
+          </CitationPreview>
         </li>
       ))}
       {extra !== null && extra.sql !== '' && (
         <li className="max-w-full">
-          <span title={extra.sql} className={`${CHIP} border-route-data/40 bg-route-data/10 text-route-data`}>
-            <Database className="size-3 shrink-0" aria-hidden="true" />
-            <code className="min-w-0 truncate font-mono text-[0.7rem]">{extra.sql}</code>
-          </span>
+          <SqlSourcePreview result={extra} />
         </li>
       )}
       {links.map((link) => (
@@ -76,7 +75,7 @@ export function SourceChips({ citations, extra, tools, links = [], openSource }:
             <Wrench className="size-3 shrink-0" aria-hidden="true" />
             <span className="font-medium">{tool.tool}</span>
             {Object.keys(tool.args).length > 0 && (
-              <span className="min-w-0 truncate font-mono text-[0.68rem] opacity-80">{argumentsText(tool.args)}</span>
+              <span className="min-w-0 truncate font-mono text-2xs opacity-80">{argumentsText(tool.args)}</span>
             )}
           </span>
         </li>

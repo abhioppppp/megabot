@@ -1,16 +1,18 @@
 import { Activity, PanelRightClose } from 'lucide-react'
-import { useId, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useId, useState, type KeyboardEvent } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/kit/Button'
+import { SkeletonBlock } from '@/components/kit/Skeleton'
 import { CostTab } from '@/features/trace/CostTab'
 import { formatDuration, shortRunId } from '@/features/trace/format'
-import { GraphTab } from '@/features/trace/GraphTab'
 import { TimelineTab } from '@/features/trace/TimelineTab'
 import { costSummary } from '@/features/trace/traceCost'
 import { deriveRunStatus, runDurationMs, type RunStatus } from '@/features/trace/traceSteps'
 import { useRun, useRunSteps } from '@/features/trace/useRunTrace'
 import { cn } from '@/lib/utils'
 import { useTraceStore } from '@/stores/traceStore'
+
+const GraphTab = lazy(() => import('@/features/trace/GraphTab').then((module) => ({ default: module.GraphTab })))
 
 type TraceTab = 'timeline' | 'graph' | 'cost'
 
@@ -36,7 +38,6 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   incomplete: 'incomplete',
 }
 
-export const TRACE_SHORTCUT_LABEL = 'Ctrl+.'
 const NO_CITATIONS: never[] = []
 
 function EmptyTrace() {
@@ -108,14 +109,14 @@ export function TracePanel({ onClose }: { onClose: () => void }) {
         </h2>
         {run !== undefined && (
           <>
-            <span className="flex shrink-0 items-center gap-1.5 text-[0.7rem] whitespace-nowrap text-muted-foreground">
+            <span className="flex shrink-0 items-center gap-1.5 text-2xs whitespace-nowrap text-muted-foreground">
               <span className={cn('size-2 rounded-full', STATUS_DOT[status])} aria-hidden="true" />
               <span>{STATUS_LABEL[status]}</span>
             </span>
-            <span className="text-[0.7rem] whitespace-nowrap text-foreground tabular-nums">{formatDuration(runDurationMs(steps))}</span>
+            <span className="text-2xs whitespace-nowrap text-foreground tabular-nums">{formatDuration(runDurationMs(steps))}</span>
             <span
               className={cn(
-                'rounded border px-1.5 py-px text-[0.6rem] tracking-wider',
+                'rounded border px-1.5 py-px text-3xs tracking-wider',
                 live ? 'border-amber/50 text-amber' : 'border-trace-border text-muted-foreground',
               )}
             >
@@ -123,16 +124,14 @@ export function TracePanel({ onClose }: { onClose: () => void }) {
             </span>
           </>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
+          label="Close trace panel"
+          shortcut={['Ctrl', '.']}
+          icon={<PanelRightClose />}
+          size="sm"
           onClick={onClose}
-          aria-label="Close trace panel"
-          title={`Close trace panel (${TRACE_SHORTCUT_LABEL})`}
           className="ml-auto shrink-0"
-        >
-          <PanelRightClose />
-        </Button>
+        />
       </header>
       {run === undefined ? (
         <EmptyTrace />
@@ -146,7 +145,11 @@ export function TracePanel({ onClose }: { onClose: () => void }) {
             className="min-h-0 flex-1"
           >
             {tab === 'timeline' && <TimelineTab steps={steps} citations={citations} live={live} />}
-            {tab === 'graph' && <GraphTab steps={steps} runStatus={status} />}
+            {tab === 'graph' && (
+              <Suspense fallback={<SkeletonBlock className="h-full min-h-64 w-full" />}>
+                <GraphTab steps={steps} runStatus={status} />
+              </Suspense>
+            )}
             {tab === 'cost' && <CostTab cost={costSummary(steps)} />}
           </div>
         </>

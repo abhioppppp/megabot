@@ -5,11 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0a0c12" />
-    <meta name="description" content="GenWorksBot: chat with your documents and data, with a live reasoning trace." />
-    <title>GenWorksBot</title>
+    <meta name="description" content="GenWorxBot: chat with your documents and data, with a live reasoning trace." />
+    <title>GenWorxBot</title>
+    <style>
+      html, body { margin: 0; background: #0a0c12; color: #e7e9f2; }
+      .boot-screen { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 14px; font: 500 14px/1.4 system-ui, sans-serif; }
+      .boot-mark { width: 56px; height: 56px; }
+      .boot-screen p { margin: 0; color: #8b91a8; }
+      @media (prefers-reduced-motion: no-preference) { .boot-mark { animation: boot-pulse 1.4s ease-in-out infinite; } }
+      @keyframes boot-pulse { 50% { opacity: 0.55; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status">
+        <img class="boot-mark" src="/genworx-mark.svg" alt="" width="56" height="56" />
+        <p>Loading GenWorxBot…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
