@@ -52,7 +52,7 @@ function AccountPanel({ onNavigate }: { onNavigate?: () => void }) {
   const signOut = useSignOut()
 
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <SystemStatus />
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={email}>
@@ -92,7 +92,7 @@ export function Sidebar({ onNavigate, onClose }: SidebarProps) {
       <NewChatButton onNavigate={onNavigate} />
       <ThreadList onNavigate={onNavigate} />
       <SidebarDocuments onNavigate={onNavigate} />
-      <div className="grid gap-3 border-t border-glass-border pt-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-glass-border pt-3">
         <QuotaBar />
         <AccountPanel onNavigate={onNavigate} />
       </div>
