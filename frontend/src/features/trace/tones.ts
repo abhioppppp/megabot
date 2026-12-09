@@ -1,3 +1,4 @@
+import { ROUTE_TONE_STYLES } from '@/components/kit/styles'
 import type { RouteTone } from '@/features/trace/traceGraph'
 import type { PlanPart, PlanRoute } from '@/features/trace/planView'
 
@@ -11,12 +12,12 @@ export const TONE_TEXT: Record<RouteTone, string> = {
 }
 
 export const TONE_CHIP: Record<RouteTone, string> = {
-  planner: 'border-route-planner/40 bg-route-planner/10 text-route-planner',
-  documents: 'border-route-documents/40 bg-route-documents/10 text-route-documents',
-  data: 'border-route-data/40 bg-route-data/10 text-route-data',
-  tool: 'border-route-tool/40 bg-route-tool/10 text-route-tool',
-  chat: 'border-route-chat/40 bg-route-chat/10 text-route-chat',
-  synthesis: 'border-route-synthesis/30 bg-route-synthesis/10 text-route-synthesis',
+  planner: ROUTE_TONE_STYLES.planner,
+  documents: ROUTE_TONE_STYLES.documents,
+  data: ROUTE_TONE_STYLES.data,
+  tool: ROUTE_TONE_STYLES.tool,
+  chat: ROUTE_TONE_STYLES.chat,
+  synthesis: ROUTE_TONE_STYLES.synthesis,
 }
 
 export const TONE_FILL: Record<RouteTone, string> = {
@@ -51,12 +52,12 @@ export const ROUTE_LABEL: Record<PlanRoute, string> = {
 }
 
 export const ROUTE_STYLE: Record<PlanRoute, string> = {
-  chat: TONE_CHIP.chat,
-  rag: TONE_CHIP.documents,
-  sql: TONE_CHIP.data,
-  tool: TONE_CHIP.tool,
-  hybrid: 'border-violet-soft/40 bg-gradient-to-r from-route-documents/15 via-violet/15 to-route-data/15 text-violet-soft',
-  refused: 'border-destructive/40 bg-destructive/10 text-destructive',
+  chat: ROUTE_TONE_STYLES.chat,
+  rag: ROUTE_TONE_STYLES.documents,
+  sql: ROUTE_TONE_STYLES.data,
+  tool: ROUTE_TONE_STYLES.tool,
+  hybrid: ROUTE_TONE_STYLES.hybrid,
+  refused: ROUTE_TONE_STYLES.refused,
 }
 
 export const NODE_LABELS: Record<string, string> = {

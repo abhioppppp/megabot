@@ -91,6 +91,12 @@ class SourceChunkResponse(BaseModel):
     content: str
 
 
+class ChunkPreviewResponse(BaseModel):
+    document_id: str
+    total: int
+    chunks: list[SourceChunkResponse]
+
+
 class DocumentDetailsResponse(BaseModel):
     document: DocumentResponse
     router_reason: str | None

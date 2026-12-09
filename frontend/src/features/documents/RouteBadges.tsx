@@ -1,7 +1,7 @@
-import { Database, FileText, Layers, Pin } from 'lucide-react'
+import { Pin } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import type { DetectedType, DocumentItem, DocumentStore } from '@/features/documents/documentsApi'
+import type { DetectedType, DocumentItem } from '@/features/documents/documentsApi'
 import { formatConfidence } from '@/features/documents/format'
 import { cn } from '@/lib/utils'
 
@@ -9,18 +9,6 @@ const TYPE_STYLES: Record<Exclude<DetectedType, 'unknown'>, string> = {
   structured: 'bg-route-data/15 text-route-data',
   unstructured: 'bg-route-documents/15 text-route-documents',
   hybrid: 'bg-violet/15 text-violet-soft',
-}
-
-const STORE_LABELS: Record<Exclude<DocumentStore, 'none'>, string> = {
-  sql: 'SQL',
-  vector: 'Vector',
-  both: 'SQL + Vector',
-}
-
-const STORE_ICONS: Record<Exclude<DocumentStore, 'none'>, ReactNode> = {
-  sql: <Database className="size-3" />,
-  vector: <FileText className="size-3" />,
-  both: <Layers className="size-3" />,
 }
 
 function Pill({ className, children, title }: { className: string; children: ReactNode; title?: string }) {
@@ -48,18 +36,6 @@ export function TypeBadge({ document }: { document: DocumentItem }) {
       {overridden && <Pin className="size-3" />}
       {document.detected_type}
       {!overridden && confidence !== '' && <span className="opacity-70 tabular-nums">{confidence}</span>}
-    </Pill>
-  )
-}
-
-export function StoreBadge({ store }: { store: DocumentStore }) {
-  if (store === 'none') {
-    return null
-  }
-  return (
-    <Pill className="bg-muted text-foreground">
-      {STORE_ICONS[store]}
-      {STORE_LABELS[store]}
     </Pill>
   )
 }

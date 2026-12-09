@@ -41,7 +41,7 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
   return (
     <li className="trace-fade-in rounded-lg border border-trace-border bg-white/[0.02]">
       <div className="flex items-start gap-2 px-3 py-2">
-        <span className="mt-0.5 w-[4.6rem] shrink-0 text-[0.68rem] text-muted-foreground tabular-nums">{formatClock(at)}</span>
+        <span className="mt-0.5 w-[4.6rem] shrink-0 text-2xs text-muted-foreground tabular-nums">{formatClock(at)}</span>
         <span className="mt-0.5 shrink-0" title={STATUS_TEXT[status]}>
           {STATUS_ICON[status]}
           <span className="sr-only">{STATUS_TEXT[status]}</span>
@@ -49,11 +49,11 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={cn('truncate text-xs font-semibold', TONE_TEXT[tone])}>{title}</span>
-            <span className="ml-auto shrink-0 text-[0.68rem] text-muted-foreground tabular-nums">
+            <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">
               {status === 'skipped' ? 'skipped' : formatDuration(durationMs)}
             </span>
           </div>
-          {summary !== undefined && <div className="mt-0.5 text-[0.72rem] break-words text-foreground/85">{summary}</div>}
+          {summary !== undefined && <div className="mt-0.5 text-2xs break-words text-foreground/85">{summary}</div>}
         </div>
         {expandable && (
           <button
@@ -69,7 +69,7 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
         )}
       </div>
       {expandable && expanded && (
-        <div id={bodyId} className="border-t border-trace-border px-3 py-2 text-[0.72rem]">
+        <div id={bodyId} className="border-t border-trace-border px-3 py-2 text-2xs">
           {children}
         </div>
       )}
@@ -91,5 +91,5 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
 }
 
 export function Badge({ className, children }: { className: string; children: ReactNode }) {
-  return <span className={cn('inline-flex items-center rounded border px-1.5 py-px text-[0.66rem] font-medium', className)}>{children}</span>
+  return <span className={cn('inline-flex items-center rounded border px-1.5 py-px text-3xs font-medium', className)}>{children}</span>
 }

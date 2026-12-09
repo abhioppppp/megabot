@@ -1,12 +1,15 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+MAX_THREAD_TITLE_LENGTH = 200
 
 
 class ThreadResponse(BaseModel):
     id: str
     title: str
+    pinned_at: datetime | None = None
     created_at: datetime
 
 
@@ -16,6 +19,29 @@ class ThreadListResponse(BaseModel):
 
 class CreateThreadRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class UpdateThreadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, max_length=MAX_THREAD_TITLE_LENGTH)
+    pinned: bool | None = None
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        collapsed = " ".join(value.split())
+        if not collapsed:
+            raise ValueError("Title cannot be empty")
+        return collapsed
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> "UpdateThreadRequest":
+        if self.title is None and self.pinned is None:
+            raise ValueError("Provide a title or a pinned value")
+        return self
 
 
 ChatMode = Literal["auto", "chat", "documents", "data", "tools"]
@@ -83,6 +109,9 @@ class ToolResultExtra(BaseModel):
     links: list[WebLink] = Field(default_factory=list)
 
 
+MessageFeedback = Literal["up", "down"]
+
+
 class MessageResponse(BaseModel):
     id: str
     role: Literal["user", "assistant", "system"]
@@ -90,11 +119,30 @@ class MessageResponse(BaseModel):
     citations: list[Citation] = Field(default_factory=list)
     extra: SqlResultExtra | None = None
     tool: ToolResultExtra | None = None
+    feedback: MessageFeedback | None = None
     created_at: datetime
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    value: MessageFeedback | None
+
+
+class FeedbackResponse(BaseModel):
+    message_id: str
+    feedback: MessageFeedback | None
 
 
 class MessageListResponse(BaseModel):
     messages: list[MessageResponse]
+
+
+class RegenerateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: ChatMode = "auto"
+    document_ids: list[str] | None = Field(default=None, max_length=MAX_SCOPED_DOCUMENTS)
 
 
 class ChatRequest(BaseModel):

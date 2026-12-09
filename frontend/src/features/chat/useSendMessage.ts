@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router'
 import {
   createThread,
   streamChat,
+  streamRegenerate,
   type ChatEvent,
+  type ChatMessage,
   type Citation,
   type RetrievalOptions,
   type Thread,
@@ -87,14 +89,9 @@ function applyEvent(event: ChatEvent): boolean {
   return event.type === 'done'
 }
 
-async function consumeStream(
-  threadId: string,
-  content: string,
-  options: RetrievalOptions,
-  signal: AbortSignal,
-): Promise<void> {
+async function consumeStream(events: AsyncGenerator<ChatEvent>): Promise<void> {
   let sawDone = false
-  for await (const event of streamChat(threadId, content, options, signal)) {
+  for await (const event of events) {
     sawDone = applyEvent(event) || sawDone
   }
   if (!sawDone) {
@@ -113,6 +110,32 @@ async function refreshAfterTurn(queryClient: QueryClient, threadId: string): Pro
 function rememberNewThread(queryClient: QueryClient, thread: Thread): void {
   queryClient.setQueryData<Thread[]>(threadKeys.all, (threads) => [thread, ...(threads ?? [])])
   queryClient.setQueryData(threadKeys.messages(thread.id), [])
+}
+
+async function settleTurn(queryClient: QueryClient, controller: AbortController, threadId: string | undefined) {
+  if (controller.signal.aborted) {
+    await wait(STOP_SETTLE_MS)
+  }
+  useChatStreamStore.getState().finish()
+  useTraceStore.getState().finishLiveRun()
+  if (threadId !== undefined) {
+    await refreshAfterTurn(queryClient, threadId)
+  }
+}
+
+function failUnlessAborted(error: unknown) {
+  if (!isAbortError(error)) {
+    useChatStreamStore.getState().fail(toStreamError(error))
+  }
+}
+
+export function findLastQuestion(messages: readonly ChatMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user') {
+      return index
+    }
+  }
+  return -1
 }
 
 export function useSendMessage(threadId: string | undefined) {
@@ -135,22 +158,45 @@ export function useSendMessage(threadId: string | undefined) {
           store.attachThread(thread.id)
           navigate(`/c/${thread.id}`)
         }
-        await consumeStream(targetId, content, options, controller.signal)
+        await consumeStream(streamChat(targetId, content, options, controller.signal))
       } catch (error) {
-        if (!isAbortError(error)) {
-          store.fail(toStreamError(error))
-        }
+        failUnlessAborted(error)
       } finally {
-        if (controller.signal.aborted) {
-          await wait(STOP_SETTLE_MS)
-        }
-        store.finish()
-        useTraceStore.getState().finishLiveRun()
-        if (targetId !== undefined) {
-          await refreshAfterTurn(queryClient, targetId)
-        }
+        await settleTurn(queryClient, controller, targetId)
       }
     },
     [threadId, queryClient, navigate],
+  )
+}
+
+export function useRegenerate(threadId: string | undefined) {
+  const queryClient = useQueryClient()
+
+  return useCallback(
+    async (options: RetrievalOptions) => {
+      const store = useChatStreamStore.getState()
+      if (threadId === undefined || store.status === 'streaming') {
+        return
+      }
+      const key = threadKeys.messages(threadId)
+      await queryClient.cancelQueries({ queryKey: key })
+      const saved = queryClient.getQueryData<ChatMessage[]>(key) ?? []
+      const questionIndex = findLastQuestion(saved)
+      const question = saved[questionIndex]
+      if (question === undefined) {
+        return
+      }
+      useTraceStore.getState().forgetRun(question.id)
+      queryClient.setQueryData<ChatMessage[]>(key, saved.slice(0, questionIndex))
+      const controller = store.begin(threadId, question.content)
+      try {
+        await consumeStream(streamRegenerate(threadId, options, controller.signal))
+      } catch (error) {
+        failUnlessAborted(error)
+      } finally {
+        await settleTurn(queryClient, controller, threadId)
+      }
+    },
+    [threadId, queryClient],
   )
 }

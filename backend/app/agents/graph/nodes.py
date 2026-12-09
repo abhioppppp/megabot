@@ -43,7 +43,7 @@ CHAT_TIER: Tier = "answer"
 PASSAGE_CONTEXT_CHARACTERS = 800
 
 CHAT_SYSTEM_PROMPT = (
-    "You are GenWorksBot, a helpful assistant. Answer clearly and concisely. "
+    "You are GenWorxBot, a helpful assistant. Answer clearly and concisely. "
     "Use Markdown for structure and fenced code blocks with a language tag for code."
 )
 

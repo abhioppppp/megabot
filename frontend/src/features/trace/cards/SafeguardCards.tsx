@@ -20,7 +20,7 @@ function ClaimList({ claims }: { claims: string[] }) {
     return null
   }
   return (
-    <ul className="grid list-disc gap-0.5 pl-4 text-[0.7rem] text-foreground/85">
+    <ul className="grid list-disc gap-0.5 pl-4 text-2xs text-foreground/85">
       {claims.map((claim) => (
         <li key={claim}>{claim}</li>
       ))}

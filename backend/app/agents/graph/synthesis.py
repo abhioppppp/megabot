@@ -19,7 +19,7 @@ REMEMBERED_ANSWER_CHARACTERS = 2000
 REFUSAL_MESSAGE = "I can't help with that request."
 
 SYNTHESIS_PROMPT = (
-    "You are GenWorksBot. Answer the user's question using only the material below.\n"
+    "You are GenWorxBot. Answer the user's question using only the material below.\n"
     "- Cite document passages with their numbers in square brackets, like [1] or [2][3]. Only cite numbers "
     "that appear in the passages.\n"
     "- Take numbers from the data result exactly as given. The full result table is shown to the user under "

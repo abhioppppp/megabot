@@ -1,27 +1,38 @@
-import { GoogleOAuthProvider } from '@react-oauth/google'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
 import { AppShell } from '@/components/AppShell'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { LoadingRegion, SkeletonText } from '@/components/kit/Skeleton'
 import { AuroraBackground } from '@/components/layout/AuroraBackground'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { googleClientId, isGoogleSignInConfigured } from '@/features/auth/authApi'
 import { ChatPage } from '@/features/chat/ChatPage'
-import { DocumentsPage } from '@/features/documents/DocumentsPage'
 import { GuestOnly } from '@/features/auth/GuestOnly'
-import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
-import { SettingsPage } from '@/features/settings/SettingsPage'
 
 const queryClient = new QueryClient()
 
-function GoogleProvider({ children }: { children: ReactNode }) {
-  if (!isGoogleSignInConfigured) {
-    return children
-  }
-  return <GoogleOAuthProvider clientId={googleClientId}>{children}</GoogleOAuthProvider>
+const UiKitPage = lazy(() => import('@/features/ui-kit/UiKitPage'))
+const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((module) => ({ default: module.LoginPage })))
+const DocumentsPage = lazy(() =>
+  import('@/features/documents/DocumentsPage').then((module) => ({ default: module.DocumentsPage })),
+)
+const SettingsPage = lazy(() =>
+  import('@/features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+)
+
+function PageFallback() {
+  return (
+    <LoadingRegion label="Loading page" className="mx-auto w-full max-w-3xl px-6 py-10">
+      <SkeletonText lines={4} />
+    </LoadingRegion>
+  )
+}
+
+function LazyPage({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<PageFallback />}>{children}</Suspense>
 }
 
 function AppRoutes() {
@@ -31,11 +42,21 @@ function AppRoutes() {
         path="/login"
         element={
           <GuestOnly>
-            <LoginPage />
+            <LazyPage>
+              <LoginPage />
+            </LazyPage>
           </GuestOnly>
         }
       />
       <Route path="/register" element={<Navigate to="/login" replace />} />
+      <Route
+        path="/ui-kit"
+        element={
+          <Suspense fallback={<PageFallback />}>
+            <UiKitPage />
+          </Suspense>
+        }
+      />
       <Route
         element={
           <RequireAuth>
@@ -45,8 +66,22 @@ function AppRoutes() {
       >
         <Route index element={<ChatPage />} />
         <Route path="c/:threadId" element={<ChatPage />} />
-        <Route path="documents" element={<DocumentsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route
+          path="documents"
+          element={
+            <LazyPage>
+              <DocumentsPage />
+            </LazyPage>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <LazyPage>
+              <SettingsPage />
+            </LazyPage>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -56,15 +91,15 @@ function AppRoutes() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <GoogleProvider>
-        <TooltipProvider>
-          <AuroraBackground />
+      <TooltipProvider delayDuration={250}>
+        <AuroraBackground />
+        <ErrorBoundary variant="page">
           <BrowserRouter>
             <AppRoutes />
           </BrowserRouter>
-          <Toaster position="bottom-right" theme="dark" />
-        </TooltipProvider>
-      </GoogleProvider>
+        </ErrorBoundary>
+        <Toaster position="bottom-right" visibleToasts={3} closeButton />
+      </TooltipProvider>
     </QueryClientProvider>
   )
 }

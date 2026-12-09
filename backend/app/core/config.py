@@ -43,6 +43,7 @@ class Settings(BaseSettings):
 
     openrouter_api_key: str = ""
     openrouter_base_url: str = OPENROUTER_BASE_URL
+    e2e_fake_llm: bool = False
     router_models: ModelList = []
     answer_models: ModelList = []
     model_capabilities: dict[str, ModelCapabilities] = {}

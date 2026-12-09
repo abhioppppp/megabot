@@ -1,25 +1,9 @@
-import { Database, FileSearch, MessageSquare, Sparkles, Wrench, type LucideIcon } from 'lucide-react'
 import { useRef, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
+import { MODE_OPTIONS } from '@/features/chat/modeOptions'
 import { cn } from '@/lib/utils'
-import { useChatOptionsStore, type ChatMode } from '@/stores/chatOptionsStore'
-
-interface ModeOption {
-  value: ChatMode
-  label: string
-  hint: string
-  icon: LucideIcon
-  tone: string
-}
-
-const MODE_OPTIONS: readonly ModeOption[] = [
-  { value: 'auto', label: 'Auto', hint: 'GenWorksBot decides how to answer', icon: Sparkles, tone: 'text-violet-soft' },
-  { value: 'chat', label: 'Chat', hint: 'Answer without your files', icon: MessageSquare, tone: 'text-route-chat' },
-  { value: 'documents', label: 'Docs', hint: 'Answer from your documents with citations', icon: FileSearch, tone: 'text-route-documents' },
-  { value: 'data', label: 'Data', hint: 'Query your tables with SQL', icon: Database, tone: 'text-route-data' },
-  { value: 'tools', label: 'Tools', hint: 'Use one of the available tools', icon: Wrench, tone: 'text-route-tool' },
-]
+import { useChatOptionsStore } from '@/stores/chatOptionsStore'
 
 function nextIndex(current: number, key: string): number | null {
   if (key === 'ArrowRight' || key === 'ArrowDown') return (current + 1) % MODE_OPTIONS.length
