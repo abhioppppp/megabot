@@ -2,7 +2,7 @@ import httpx
 
 from app.core.config import Settings
 
-APP_TITLE = "GenWorksBot"
+APP_TITLE = "GenWorxBot"
 CONNECT_TIMEOUT_SECONDS = 10.0
 
 

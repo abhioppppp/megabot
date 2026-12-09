@@ -1,4 +1,4 @@
-# GenWorksBot
+# GenWorxBot
 
 A chat platform that routes uploaded documents to SQL or vector storage and lets a planner choose how each question is answered. See [CLAUDE.md](CLAUDE.md) for the full project context.
 
@@ -101,7 +101,7 @@ If the daily OpenRouter quota runs out while a document is being embedded, the j
 
 ## Answer modes
 
-The switch under the message box picks how GenWorksBot answers:
+The switch under the message box picks how GenWorxBot answers:
 
 - **Auto** (the default) lets the planner decide for each message.
 - **Chat** answers from the model alone.
@@ -147,7 +147,7 @@ To try a mixed question, upload `samples\usa_presidents.pdf` and `samples\presid
 
 Choose **Documents** to answer from your uploaded text. The scope menu next to the switch searches all of your documents or only the ones you tick. Only ready documents with text in the vector store can be chosen.
 
-Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search, merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, GenWorksBot says so and makes no chat request.
+Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search, merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, GenWorxBot says so and makes no chat request.
 
 Answers cite sources as superscript numbers. Hover a number to see the matching snippet; click it, or an entry in the **Sources** list under the answer, to read the whole passage with its file name and page. Citations are saved with the message.
 

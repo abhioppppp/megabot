@@ -18,7 +18,7 @@ function renderComposer(onSend: (content: string, options: unknown) => void) {
   return render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Composer isStreaming={false} onSend={onSend} onStop={() => undefined} />
+        <Composer threadId={undefined} isStreaming={false} onSend={onSend} onStop={() => undefined} />
       </TooltipProvider>
     </QueryClientProvider>,
   )

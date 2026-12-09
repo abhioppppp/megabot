@@ -430,3 +430,27 @@ def test_source_chunks_are_private_to_their_owner(api: ApiHarness, rag_settings:
     response = api.client.get(f"/documents/doc-b/chunks/{api.corpus.parent_of(child)}", headers=api.alice)
 
     assert response.status_code == 404
+
+
+def test_chunk_preview_lists_the_first_indexed_chunks_in_order(api: ApiHarness) -> None:
+    for index in range(3):
+        api.corpus.passage("doc-a", USER_A, f"Passage {index}.", [1.0, 0.0, 0.0, 0.0], page=index + 1)
+
+    response = api.client.get("/documents/doc-a/chunks?limit=2", headers=api.alice)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert [chunk["content"] for chunk in body["chunks"]] == ["Passage 0.", "Passage 1."]
+    assert body["chunks"][0]["filename"] == "a-handbook.pdf"
+    assert body["chunks"][0]["heading_path"] == ["Handbook"]
+
+
+def test_chunk_preview_is_private_and_bounded(api: ApiHarness) -> None:
+    api.corpus.passage("doc-b", USER_B, "Private note.", [1.0, 0.0, 0.0, 0.0])
+
+    assert api.client.get("/documents/doc-b/chunks", headers=api.alice).status_code == 404
+    assert api.client.get("/documents/doc-a/chunks?limit=0", headers=api.alice).status_code == 422
+    assert api.client.get("/documents/doc-a/chunks?limit=21", headers=api.alice).status_code == 422
+    empty = api.client.get("/documents/doc-a/chunks", headers=api.alice).json()
+    assert (empty["total"], empty["chunks"]) == (0, [])

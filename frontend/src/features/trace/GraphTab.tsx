@@ -7,6 +7,7 @@ import { TraceNode, type TraceFlowNode } from '@/features/trace/TraceNode'
 import { graphEdgeStates, graphNodeViews, visibleEdges, type GraphNodeId, type GraphNodeView } from '@/features/trace/traceGraph'
 import type { RunStatus, TraceStep } from '@/features/trace/traceSteps'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { REDUCED_MOTION_QUERY } from '@/lib/motion'
 
 const POSITIONS: Record<GraphNodeId, { x: number; y: number }> = {
   planner: { x: 150, y: 0 },
@@ -72,7 +73,7 @@ const STATE_WORDS: Record<GraphNodeView['state'], string> = {
 }
 
 export function GraphTab({ steps, runStatus }: { steps: TraceStep[]; runStatus: RunStatus }) {
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY)
   const views = useMemo(() => graphNodeViews(steps, runStatus), [steps, runStatus])
   const nodes = useMemo(() => toNodes(views), [views])
   const edges = useMemo(() => toEdges(steps, reducedMotion), [steps, reducedMotion])
@@ -108,7 +109,7 @@ export function GraphTab({ steps, runStatus }: { steps: TraceStep[]; runStatus: 
           </li>
         ))}
       </ul>
-      <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-trace-border px-4 py-2 text-[0.66rem] text-muted-foreground">
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-trace-border px-4 py-2 text-3xs text-muted-foreground">
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-green/70 bg-green/20" aria-hidden="true" />done</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-amber" aria-hidden="true" />running</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-destructive" aria-hidden="true" />error</li>

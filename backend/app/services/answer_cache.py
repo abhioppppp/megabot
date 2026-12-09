@@ -175,6 +175,13 @@ class AnswerCache:
             await session.commit()
 
 
+async def forget_answer(session: AsyncSession, user_id: str, answer: str) -> int:
+    result = await session.execute(
+        delete(AnswerCacheEntry).where(AnswerCacheEntry.user_id == user_id, AnswerCacheEntry.answer == answer)
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
 async def invalidate_user_answers(session: AsyncSession, user_id: str) -> int:
     result = await session.execute(delete(AnswerCacheEntry).where(AnswerCacheEntry.user_id == user_id))
     return int(getattr(result, "rowcount", 0) or 0)

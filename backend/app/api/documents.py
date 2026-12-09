@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, Response, status
+from fastapi import APIRouter, File, HTTPException, Query, Response, status
 
 from app.api.dependencies import (
     CurrentUser,
@@ -9,6 +9,7 @@ from app.api.dependencies import (
     SettingsDependency,
 )
 from app.schemas.documents import (
+    ChunkPreviewResponse,
     DocumentDetailsResponse,
     DocumentListResponse,
     DocumentResponse,
@@ -22,6 +23,7 @@ from app.services.documents import (
     DocumentBusy,
     delete_document,
     list_documents,
+    preview_chunks,
     read_document,
     read_document_details,
     read_source_chunk,
@@ -30,6 +32,9 @@ from app.services.documents import (
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+DEFAULT_PREVIEW_CHUNKS = 5
+MAX_PREVIEW_CHUNKS = 20
 
 
 def document_not_found() -> HTTPException:
@@ -84,6 +89,19 @@ async def read_details(document_id: str, user: CurrentUser, session: SessionDepe
     if details is None:
         raise document_not_found()
     return details
+
+
+@router.get("/{document_id}/chunks", response_model=ChunkPreviewResponse)
+async def read_chunk_preview(
+    document_id: str,
+    user: CurrentUser,
+    session: SessionDependency,
+    limit: Annotated[int, Query(ge=1, le=MAX_PREVIEW_CHUNKS)] = DEFAULT_PREVIEW_CHUNKS,
+) -> ChunkPreviewResponse:
+    preview = await preview_chunks(session, user.id, document_id, limit)
+    if preview is None:
+        raise document_not_found()
+    return preview
 
 
 @router.get("/{document_id}/chunks/{chunk_id}", response_model=SourceChunkResponse)

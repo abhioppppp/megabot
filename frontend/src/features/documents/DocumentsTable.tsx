@@ -1,126 +1,212 @@
-import { PanelRightOpen, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Eye, RefreshCw, Trash2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/kit/Button'
+import { Checkbox } from '@/components/ui/checkbox'
 import type { DocumentItem } from '@/features/documents/documentsApi'
+import { isDeletable, type DocumentSort, type SortKey } from '@/features/documents/documentsTableModel'
+import { formatBytes, formatUploadedAt } from '@/features/documents/format'
+import { KindBadge } from '@/features/documents/KindBadge'
 import { isInProgress } from '@/features/documents/queries'
-import { StoreBadge, TypeBadge } from '@/features/documents/RouteBadges'
 import { StatusChip } from '@/features/documents/StatusChip'
+import { fileExtension } from '@/features/documents/uploadValidation'
+import { cn } from '@/lib/utils'
 
-const UPLOADED_AT_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const SIZE_UNITS: readonly string[] = ['B', 'KB', 'MB', 'GB']
-const BYTES_PER_UNIT = 1024
-
-function formatSize(bytes: number): string {
-  let value = bytes
-  let unitIndex = 0
-  while (value >= BYTES_PER_UNIT && unitIndex < SIZE_UNITS.length - 1) {
-    value /= BYTES_PER_UNIT
-    unitIndex += 1
-  }
-  const digits = unitIndex === 0 || value >= 10 ? 0 : 1
-  return `${value.toFixed(digits)} ${SIZE_UNITS[unitIndex]}`
-}
-
-interface DocumentsTableProps {
+export interface DocumentsTableProps {
   documents: DocumentItem[]
+  sort: DocumentSort
+  selectedIds: ReadonlySet<string>
   pendingReindexId: string | null
+  onSort: (key: SortKey) => void
+  onToggle: (document: DocumentItem, selected: boolean) => void
+  onToggleAll: (selected: boolean) => void
   onDelete: (document: DocumentItem) => void
   onReindex: (document: DocumentItem) => void
   onOpenDetails: (document: DocumentItem) => void
 }
 
-const HEADERS: readonly string[] = ['File', 'Version', 'Size', 'Status', 'Type', 'Store', 'Uploaded', '']
+const CELL = 'px-3 py-2.5 align-middle'
+const MEDIUM_ONLY = 'hidden @md:table-cell'
+const WIDE_ONLY = 'hidden @2xl:table-cell'
+const WIDEST_ONLY = 'hidden @3xl:table-cell'
 
-function DocumentRow({
-  document,
-  pendingReindexId,
-  onDelete,
-  onReindex,
-  onOpenDetails,
-}: DocumentsTableProps & { document: DocumentItem }) {
-  const busy = isInProgress(document)
+interface SortHeaderProps {
+  label: string
+  sortKey: SortKey
+  sort: DocumentSort
+  onSort: (key: SortKey) => void
+  className?: string
+}
+
+function SortIcon({ active, direction }: { active: boolean; direction: DocumentSort['direction'] }) {
+  if (!active) {
+    return <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-80" aria-hidden="true" />
+  }
+  const Icon = direction === 'asc' ? ArrowUp : ArrowDown
+  return <Icon className="size-3 text-violet-soft" aria-hidden="true" />
+}
+
+function SortHeader({ label, sortKey, sort, onSort, className }: SortHeaderProps) {
+  const active = sort.key === sortKey
+  const ariaSort = active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'
   return (
-    <tr className="border-b border-border last:border-0">
-      <td className="max-w-72 px-3 py-2 font-medium">
+    <th scope="col" aria-sort={ariaSort} className={cn('px-1.5 py-1.5 font-medium', className)}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          'group inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors motion-fast hover:bg-white/5 hover:text-foreground focus-visible:outline-2',
+          active && 'text-foreground',
+        )}
+      >
+        {label}
+        <SortIcon active={active} direction={sort.direction} />
+      </button>
+    </th>
+  )
+}
+
+function FileTypeChip({ filename }: { filename: string }) {
+  const extension = fileExtension(filename)
+  return (
+    <span className="rounded border border-white/10 bg-white/5 px-1.5 py-px font-mono text-2xs text-muted-foreground uppercase">
+      {extension === '' ? '?' : extension}
+    </span>
+  )
+}
+
+function selectAllState(documents: readonly DocumentItem[], selectedIds: ReadonlySet<string>): boolean | 'indeterminate' {
+  const selectable = documents.filter(isDeletable)
+  const selected = selectable.filter((document) => selectedIds.has(document.id)).length
+  if (selected === 0) {
+    return false
+  }
+  return selected === selectable.length ? true : 'indeterminate'
+}
+
+function RowActions({ document, pendingReindexId, onDelete, onReindex, onOpenDetails }: Pick<DocumentsTableProps, 'pendingReindexId' | 'onDelete' | 'onReindex' | 'onOpenDetails'> & { document: DocumentItem }) {
+  return (
+    <div className="flex justify-end gap-0.5">
+      <IconButton label={`Preview ${document.filename}`} icon={<Eye />} size="sm" onClick={() => onOpenDetails(document)} />
+      <IconButton
+        label={`Reindex ${document.filename}`}
+        icon={<RefreshCw />}
+        size="sm"
+        disabled={isInProgress(document) || pendingReindexId === document.id}
+        onClick={() => onReindex(document)}
+      />
+      <IconButton
+        label={`Delete ${document.filename}`}
+        icon={<Trash2 />}
+        size="sm"
+        disabled={!isDeletable(document)}
+        onClick={() => onDelete(document)}
+      />
+    </div>
+  )
+}
+
+function Row({ document, selected, children, onToggle, onOpenDetails }: { document: DocumentItem; selected: boolean; children: ReactNode } & Pick<DocumentsTableProps, 'onToggle' | 'onOpenDetails'>) {
+  return (
+    <tr
+      data-state={selected ? 'selected' : undefined}
+      className="border-b border-white/6 transition-colors motion-fast last:border-0 hover:bg-white/[0.03] data-[state=selected]:bg-violet/[0.08]"
+    >
+      <td className={cn(CELL, 'w-8 pr-0')}>
+        <Checkbox
+          checked={selected}
+          disabled={!isDeletable(document)}
+          onCheckedChange={(checked) => onToggle(document, checked === true)}
+          aria-label={`Select ${document.filename}`}
+        />
+      </td>
+      <td className={cn(CELL, 'max-w-0 min-w-28 @lg:min-w-40')}>
         <button
           type="button"
-          className="max-w-full truncate text-left hover:underline"
+          className="flex max-w-full items-baseline gap-1.5 text-left font-medium hover:text-violet-soft focus-visible:outline-2"
           title={document.filename}
           onClick={() => onOpenDetails(document)}
         >
-          {document.filename}
+          <span className="truncate">{document.filename}</span>
+          {document.version > 1 && <span className="shrink-0 text-2xs text-muted-foreground">v{document.version}</span>}
         </button>
+        <span className="mt-1 block @md:hidden">
+          <KindBadge document={document} />
+        </span>
       </td>
-      <td className="px-3 py-2 tabular-nums">v{document.version}</td>
-      <td className="px-3 py-2 tabular-nums text-muted-foreground">{formatSize(document.size_bytes)}</td>
-      <td className="px-3 py-2">
-        <StatusChip document={document} />
-      </td>
-      <td className="px-3 py-2">
-        <TypeBadge document={document} />
-      </td>
-      <td className="px-3 py-2">
-        <StoreBadge store={document.store} />
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
-        {UPLOADED_AT_FORMAT.format(new Date(document.created_at))}
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onOpenDetails(document)}
-            aria-label={`Details for ${document.filename}`}
-            title="Details"
-          >
-            <PanelRightOpen />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={busy || pendingReindexId === document.id}
-            onClick={() => onReindex(document)}
-            aria-label={`Reindex ${document.filename}`}
-            title="Reindex"
-          >
-            <RefreshCw />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={document.status === 'processing'}
-            onClick={() => onDelete(document)}
-            aria-label={`Delete ${document.filename}`}
-            title="Delete"
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      </td>
+      {children}
     </tr>
   )
 }
 
 export function DocumentsTable(props: DocumentsTableProps) {
+  const { documents, sort, selectedIds, onSort, onToggleAll } = props
+  const allState = selectAllState(documents, selectedIds)
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-          <tr>
-            {HEADERS.map((header, index) => (
-              <th key={header || `column-${index}`} className="px-3 py-2 font-medium">
-                {header}
+    <div className="@container">
+      <div className="glass overflow-x-auto rounded-2xl">
+        <table className="w-full text-sm">
+          <thead className="border-b border-white/8 text-left text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className={cn(CELL, 'w-8 pr-0')}>
+                <Checkbox
+                  checked={allState}
+                  disabled={!documents.some(isDeletable)}
+                  onCheckedChange={(checked) => onToggleAll(checked === true)}
+                  aria-label="Select all shown documents"
+                />
               </th>
+              <SortHeader label="Name" sortKey="name" sort={sort} onSort={onSort} />
+              <th scope="col" className={cn('px-3 py-1.5 font-medium', WIDE_ONLY)}>
+                Type
+              </th>
+              <SortHeader label="Store" sortKey="kind" sort={sort} onSort={onSort} className={MEDIUM_ONLY} />
+              <SortHeader label="Status" sortKey="status" sort={sort} onSort={onSort} />
+              <SortHeader label="Size" sortKey="size" sort={sort} onSort={onSort} className={WIDE_ONLY} />
+              <SortHeader label="Uploaded" sortKey="uploaded" sort={sort} onSort={onSort} className={WIDEST_ONLY} />
+              <th scope="col" className="px-3 py-1.5">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {documents.map((document) => (
+              <Row
+                key={document.id}
+                document={document}
+                selected={selectedIds.has(document.id)}
+                onToggle={props.onToggle}
+                onOpenDetails={props.onOpenDetails}
+              >
+                <td className={cn(CELL, WIDE_ONLY)}>
+                  <FileTypeChip filename={document.filename} />
+                </td>
+                <td className={cn(CELL, MEDIUM_ONLY)}>
+                  <KindBadge document={document} />
+                </td>
+                <td className={CELL}>
+                  <StatusChip document={document} />
+                </td>
+                <td className={cn(CELL, WIDE_ONLY, 'text-muted-foreground tabular-nums whitespace-nowrap')}>
+                  {formatBytes(document.size_bytes)}
+                </td>
+                <td className={cn(CELL, WIDEST_ONLY, 'text-muted-foreground whitespace-nowrap')}>
+                  {formatUploadedAt(document.created_at)}
+                </td>
+                <td className={cn(CELL, 'pl-0')}>
+                  <RowActions
+                    document={document}
+                    pendingReindexId={props.pendingReindexId}
+                    onDelete={props.onDelete}
+                    onReindex={props.onReindex}
+                    onOpenDetails={props.onOpenDetails}
+                  />
+                </td>
+              </Row>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {props.documents.map((document) => (
-            <DocumentRow key={document.id} {...props} document={document} />
-          ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

@@ -1,114 +1,86 @@
-import { CheckCircle2, CircleSlash, PlugZap, Wrench, XCircle } from 'lucide-react'
+import { Cpu, Gauge, ToggleRight, UserRound, Wrench, type LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
+import { useSearchParams } from 'react-router'
 
-import { FeatureFlagsSection } from '@/features/settings/FeatureFlagsSection'
-import { useIntegrations, type IntegrationState, type IntegrationStatus } from '@/features/settings/settingsApi'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AccountTab } from '@/features/settings/AccountTab'
+import { FeaturesTab } from '@/features/settings/FeaturesTab'
+import { ModelsTab } from '@/features/settings/ModelsTab'
+import { QuotaTab } from '@/features/settings/QuotaTab'
+import { ToolsTab } from '@/features/settings/ToolsTab'
 
-const STATE_STYLES: Record<IntegrationState, { label: string; className: string; Icon: typeof CheckCircle2 }> = {
-  connected: { label: 'Connected', className: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300', Icon: CheckCircle2 },
-  failed: { label: 'Failed', className: 'border-destructive/40 bg-destructive/10 text-destructive', Icon: XCircle },
-  disabled: { label: 'Disabled', className: 'border-border bg-muted/40 text-muted-foreground', Icon: CircleSlash },
+export type SettingsTab = 'models' | 'features' | 'tools' | 'quota' | 'account'
+
+interface TabDefinition {
+  value: SettingsTab
+  label: string
+  icon: LucideIcon
+  Panel: ComponentType
 }
 
-export function StateBadge({ state }: { state: IntegrationState }) {
-  const { label, className, Icon } = STATE_STYLES[state]
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${className}`}>
-      <Icon className="size-3.5" aria-hidden="true" />
-      {label}
-    </span>
-  )
+const SETTINGS_TABS: readonly TabDefinition[] = [
+  { value: 'models', label: 'Models', icon: Cpu, Panel: ModelsTab },
+  { value: 'features', label: 'Features', icon: ToggleRight, Panel: FeaturesTab },
+  { value: 'tools', label: 'Tools', icon: Wrench, Panel: ToolsTab },
+  { value: 'quota', label: 'Quota', icon: Gauge, Panel: QuotaTab },
+  { value: 'account', label: 'Account', icon: UserRound, Panel: AccountTab },
+]
+
+const TAB_PARAM = 'tab'
+const DEFAULT_TAB: SettingsTab = 'models'
+
+function isSettingsTab(value: string | null): value is SettingsTab {
+  return SETTINGS_TABS.some((tab) => tab.value === value)
 }
 
-function IntegrationCard({ integration }: { integration: IntegrationStatus }) {
-  return (
-    <li className="glass grid gap-2 rounded-xl p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <PlugZap className="size-4 text-route-tool" aria-hidden="true" />
-          {integration.label}
-        </h3>
-        <StateBadge state={integration.state} />
-      </div>
-      {integration.detail !== null && (
-        <p className={integration.state === 'failed' ? 'text-xs break-words text-destructive' : 'text-xs text-muted-foreground'}>
-          {integration.state === 'failed' ? `Reason: ${integration.detail}` : integration.detail}
-        </p>
-      )}
-      {integration.account !== null && (
-        <p className="text-xs text-muted-foreground">
-          Account: <span className="text-foreground">{integration.account}</span>
-        </p>
-      )}
-      {integration.tools.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Tools: <span className="font-mono text-foreground">{integration.tools.join(', ')}</span>
-        </p>
-      )}
-    </li>
-  )
-}
+function useSettingsTab() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requested = searchParams.get(TAB_PARAM)
+  const tab = isSettingsTab(requested) ? requested : DEFAULT_TAB
 
-function ToolList({ tools }: { tools: string[] }) {
-  return (
-    <ul aria-label="Registered tools" className="flex flex-wrap gap-1.5">
-      {tools.map((tool) => (
-        <li
-          key={tool}
-          className="inline-flex items-center gap-1.5 rounded-full border border-route-tool/40 bg-route-tool/10 px-2.5 py-1 font-mono text-xs text-route-tool"
-        >
-          <Wrench className="size-3" aria-hidden="true" />
-          {tool}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function IntegrationsSection() {
-  const { data, isPending, isError } = useIntegrations()
-  if (isPending) {
-    return <p className="text-sm text-muted-foreground">Loading integrations…</p>
+  function setTab(next: string) {
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current)
+        params.set(TAB_PARAM, next)
+        return params
+      },
+      { replace: true },
+    )
   }
-  if (isError) {
-    return <p className="text-sm text-destructive">Could not load the integration status.</p>
-  }
-  return (
-    <div className="grid gap-4">
-      <ul className="grid gap-3">
-        {data.integrations.map((integration) => (
-          <IntegrationCard key={integration.name} integration={integration} />
-        ))}
-      </ul>
-      <div className="grid gap-2">
-        <h3 className="text-sm font-medium">Tools the planner can call</h3>
-        <ToolList tools={data.tools} />
-      </div>
-    </div>
-  )
+
+  return [tab, setTab] as const
 }
 
 export function SettingsPage() {
+  const [tab, setTab] = useSettingsTab()
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-8">
-        <div>
-          <h1 className="text-xl font-semibold">Settings</h1>
-          <p className="text-sm text-muted-foreground">
-            Integrations and feature flags are configured in the server's .env file. This page shows what is running.
+      <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6">
+        <header className="grid gap-1">
+          <h1 className="font-heading text-2xl font-semibold">Settings</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            What the server is running right now. Models, flags and tools are set in the server's .env file.
           </p>
-        </div>
-        <section aria-labelledby="settings-integrations" className="grid gap-3">
-          <h2 id="settings-integrations" className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-            Integrations
-          </h2>
-          <IntegrationsSection />
-        </section>
-        <section aria-labelledby="settings-flags" className="grid gap-3">
-          <h2 id="settings-flags" className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-            Feature flags
-          </h2>
-          <FeatureFlagsSection />
-        </section>
+        </header>
+        <Tabs value={tab} onValueChange={setTab} className="gap-5">
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <TabsList aria-label="Settings sections" className="glass h-10 rounded-xl">
+              {SETTINGS_TABS.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} className="rounded-lg px-3 motion-fast">
+                  <Icon aria-hidden="true" />
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          {SETTINGS_TABS.map(({ value, label, Panel }) => (
+            <TabsContent key={value} value={value} className="rise-in">
+              <h2 className="sr-only">{label}</h2>
+              <Panel />
+            </TabsContent>
+          ))}
+        </Tabs>
       </div>
     </div>
   )

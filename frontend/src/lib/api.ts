@@ -61,7 +61,7 @@ export function buildHeaders(hasBody: boolean): Headers {
   return headers
 }
 
-type HttpMethod = 'GET' | 'POST' | 'DELETE'
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 const NO_CONTENT_STATUS = 204
 
@@ -116,6 +116,22 @@ export function postJson<ResponseBody>(
   return requestJson<ResponseBody>('POST', path, body, options)
 }
 
+export function patchJson<ResponseBody>(
+  path: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<ResponseBody> {
+  return requestJson<ResponseBody>('PATCH', path, body, options)
+}
+
+export function putJson<ResponseBody>(
+  path: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<ResponseBody> {
+  return requestJson<ResponseBody>('PUT', path, body, options)
+}
+
 export function deleteJson(path: string, options: RequestOptions = {}): Promise<void> {
   return requestJson<void>('DELETE', path, undefined, options)
 }
@@ -126,4 +142,45 @@ export function postForm<ResponseBody>(
   options: RequestOptions = {},
 ): Promise<ResponseBody> {
   return requestJson<ResponseBody>('POST', path, form, options)
+}
+
+export type UploadProgressHandler = (fraction: number) => void
+
+function xhrHeaders(request: XMLHttpRequest): void {
+  buildHeaders(false).forEach((value, name) => request.setRequestHeader(name, value))
+}
+
+async function xhrError(request: XMLHttpRequest, path: string): Promise<ApiError> {
+  const response = new Response(request.responseText, { status: request.status })
+  handleUnauthorized(response)
+  const fallback = `POST ${path} failed with ${request.status}`
+  return new ApiError(request.status, await readErrorMessage(response, fallback))
+}
+
+export function postFormWithProgress<ResponseBody>(
+  path: string,
+  form: FormData,
+  onProgress: UploadProgressHandler,
+): Promise<ResponseBody> {
+  return new Promise<ResponseBody>((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('POST', `${apiUrl}${path}`)
+    xhrHeaders(request)
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(event.loaded / event.total)
+      }
+    }
+    request.onerror = () => reject(new Error('Could not reach the server.'))
+    request.onabort = () => reject(new Error('The upload was cancelled.'))
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        onProgress(1)
+        resolve(JSON.parse(request.responseText) as ResponseBody)
+        return
+      }
+      void xhrError(request, path).then(reject)
+    }
+    request.send(form)
+  })
 }

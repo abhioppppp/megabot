@@ -67,7 +67,7 @@ async def test_lookup_returns_title_extract_and_link(tmp_path: Path) -> None:
     assert state["links"] == [{"title": "Alan Turing", "url": "https://en.wikipedia.org/wiki/Alan_Turing"}]
     assert {request.url.host for request in requests} == {"en.wikipedia.org"}
     assert requests[0].url.params["q"] == "Alan Turing"
-    assert requests[0].headers["user-agent"] == "GenWorksBot/1.0 (https://example.org/contact)"
+    assert requests[0].headers["user-agent"] == "GenWorxBot/1.0 (https://example.org/contact)"
 
 
 async def test_lookup_caps_a_long_extract(tmp_path: Path) -> None:

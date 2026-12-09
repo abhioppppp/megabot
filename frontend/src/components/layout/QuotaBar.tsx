@@ -1,23 +1,11 @@
 import { Gauge } from 'lucide-react'
 
-import { useQuota, type QuotaResponse } from '@/hooks/useQuota'
+import { clockTime, usedPercent } from '@/features/settings/quotaDisplay'
+import { quotaWarningLevel, useQuota, type QuotaResponse } from '@/hooks/useQuota'
 import { cn } from '@/lib/utils'
 
-const LOW_QUOTA_THRESHOLD = 5
-
-function resetTime(resetsAt: string): string {
-  return new Date(resetsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}
-
-function usedPercent(quota: QuotaResponse): number {
-  if (quota.limit <= 0) {
-    return 100
-  }
-  return Math.min(100, Math.round((quota.used / quota.limit) * 100))
-}
-
 function QuotaMeter({ quota }: { quota: QuotaResponse }) {
-  const isLow = quota.remaining < LOW_QUOTA_THRESHOLD
+  const isLow = quotaWarningLevel(quota) !== null
   return (
     <>
       <div
@@ -30,7 +18,7 @@ function QuotaMeter({ quota }: { quota: QuotaResponse }) {
         className="h-1.5 overflow-hidden rounded-full bg-white/10"
       >
         <div
-          className={cn('h-full rounded-full transition-[width] duration-500', isLow ? 'bg-destructive' : 'aurora-gradient')}
+          className={cn('h-full rounded-full transition-[width] motion-slow', isLow ? 'bg-destructive' : 'aurora-gradient')}
           style={{ width: `${usedPercent(quota)}%` }}
         />
       </div>
@@ -38,7 +26,7 @@ function QuotaMeter({ quota }: { quota: QuotaResponse }) {
         <span className={cn('tabular-nums', isLow && 'text-destructive')}>
           {quota.remaining} of {quota.limit} left
         </span>
-        <span>resets {resetTime(quota.resets_at)}</span>
+        <span>resets {clockTime(quota.resets_at)}</span>
       </p>
     </>
   )

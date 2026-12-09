@@ -1,0 +1,26 @@
+@custom-variant hover {
+    @media (hover: hover) {
+        &:hover {
+            @slot;
+        }
+    }
+    &[data-force-state~="hover"] {
+        @slot;
+    }
+}
+
+@custom-variant focus-visible {
+    &:focus-visible {
+        @slot;
+    }
+    &[data-force-state~="focus"] {
+        @slot;
+    }
+}
+
+@layer base {
+  [data-force-state~="focus"] {
+    outline: 2px solid var(--aurora-violet-soft);
+    outline-offset: 2px;
+  }
+}

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChartResult } from '@/features/chat/chatApi'
 import { SourceChips } from '@/features/chat/SourceChips'
-import { chartSummary, sliceColor, ToolChart } from '@/features/chat/ToolChart'
+import { ToolChart } from '@/features/chat/ToolChart'
+import { chartSummary, sliceColor } from '@/features/chat/toolChartText'
 
 const CHART: ChartResult = {
   type: 'chart',

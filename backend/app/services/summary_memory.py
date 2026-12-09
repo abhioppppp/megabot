@@ -19,7 +19,7 @@ SUMMARY_MESSAGE_CHARACTERS = 1500
 SUMMARY_HEADER = "Summary of the earlier conversation:"
 
 SUMMARY_PROMPT = (
-    "You maintain a running summary of a conversation between a user and GenWorksBot. Merge the previous "
+    "You maintain a running summary of a conversation between a user and GenWorxBot. Merge the previous "
     "summary with the new messages into one short summary of at most 150 words. Keep names, numbers, "
     "decisions, open questions and what the user is working on. Write plain sentences without a title."
 )

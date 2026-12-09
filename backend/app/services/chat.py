@@ -73,6 +73,7 @@ class TurnRequest:
     history: list[ChatMessage]
     document_ids: list[str] | None = None
     history_from_request: bool = False
+    skip_cache_lookup: bool = False
 
 
 @dataclass
@@ -197,9 +198,13 @@ async def serve_from_cache(turn: ChatTurn) -> bool:
     cache = AnswerCache(turn.session_factory)
     scope = await cache.scope_for(request.user_id, request.mode, request.question, request.document_ids)
     turn.safeguards.cache_scope = scope
-    match = await find_cached(turn, cache, scope)
+    match = None if request.skip_cache_lookup else await find_cached(turn, cache, scope)
     if match is None:
-        data = {"semantic": turn.settings.semantic_cache, "mode": request.mode}
+        data = {
+            "semantic": turn.settings.semantic_cache,
+            "mode": request.mode,
+            "bypassed": request.skip_cache_lookup,
+        }
         async with trace_step(turn.graph_context.run, "cache_miss", data) as step:
             step.record(**data, embedded=turn.safeguards.query_embedding is not None)
         return False

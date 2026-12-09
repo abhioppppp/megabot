@@ -86,3 +86,4 @@ Fill in as they come to exist.
 - Smoke test real LLM calls, uses quota (inside `backend`): `uv run python -m app.scripts.smoke_llm --yes`
 - Smoke test prompt injection against a real model, uses 1 or 2 requests (inside `backend`): `uv run python -m app.scripts.smoke_injection --yes`
 - Frontend (inside `frontend`): `npm run lint`, `npm run build`, `npm run test` (Vitest; run it from a path with an uppercase drive letter, e.g. `Set-Location D:\megabotproject\frontend`, or Vitest loads twice and fails)
+- End-to-end tests (inside `frontend`): `npm run test:e2e` (Playwright on the installed Chrome; starts its own API on port 8078 with `E2E_FAKE_LLM=true` and a dummy key, so no quota is spent, plus a preview on port 4178; test data goes to `data/e2e`)

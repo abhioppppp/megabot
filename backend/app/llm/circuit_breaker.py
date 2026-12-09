@@ -31,6 +31,16 @@ class CircuitBreaker:
             return CircuitState.HALF_OPEN
         return self._state
 
+    @property
+    def consecutive_failures(self) -> int:
+        return self._consecutive_failures
+
+    def seconds_until_trial(self) -> float | None:
+        if self._state is not CircuitState.OPEN:
+            return None
+        remaining = self._reset_seconds - (self._clock() - self._opened_at)
+        return remaining if remaining > 0 else None
+
     def _cooldown_elapsed(self) -> bool:
         return self._clock() - self._opened_at >= self._reset_seconds
 
@@ -83,3 +93,6 @@ class CircuitBreakerRegistry:
             breaker = CircuitBreaker(self._failure_threshold, self._reset_seconds, self._clock)
             self._breakers[model] = breaker
         return breaker
+
+    def peek(self, model: str) -> CircuitBreaker | None:
+        return self._breakers.get(model)

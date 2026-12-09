@@ -1,99 +1,57 @@
-import { Loader2, Upload } from 'lucide-react'
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { FileUp, Loader2 } from 'lucide-react'
+import { useId } from 'react'
+import { useDropzone } from 'react-dropzone'
 
 import { ACCEPTED_EXTENSIONS } from '@/features/documents/documentsApi'
+import { formatBytes } from '@/features/documents/format'
+import { ACCEPT_ATTRIBUTE } from '@/features/documents/useDocumentUploads'
+import { MAX_FILES_PER_DROP, MAX_UPLOAD_BYTES } from '@/features/documents/uploadValidation'
 import { cn } from '@/lib/utils'
-
-const ACCEPT_ATTRIBUTE = ACCEPTED_EXTENSIONS.map((extension) => `.${extension}`).join(',')
 
 interface DropZoneProps {
   isUploading: boolean
   onFiles: (files: File[]) => void
+  compact?: boolean
 }
 
-function hasFiles(event: DragEvent<HTMLDivElement>): boolean {
-  return Array.from(event.dataTransfer.types).includes('Files')
-}
+const ACCEPTED_LABEL = ACCEPTED_EXTENSIONS.map((extension) => extension.toUpperCase()).join(', ')
 
-export function DropZone({ isUploading, onFiles }: DropZoneProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [isDragging, setIsDragging] = useState(false)
-
-  function submit(fileList: FileList | null) {
-    const files = Array.from(fileList ?? [])
-    if (files.length > 0 && !isUploading) {
-      onFiles(files)
-    }
-  }
-
-  function handleDragOver(event: DragEvent<HTMLDivElement>) {
-    if (!hasFiles(event)) {
-      return
-    }
-    event.preventDefault()
-    setIsDragging(true)
-  }
-
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault()
-    setIsDragging(false)
-    submit(event.dataTransfer.files)
-  }
-
-  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    submit(event.target.files)
-    event.target.value = ''
-  }
-
-  function openPicker() {
-    if (!isUploading) {
-      inputRef.current?.click()
-    }
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      openPicker()
-    }
-  }
+export function DropZone({ isUploading, onFiles, compact = false }: DropZoneProps) {
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop: (files) => onFiles(files),
+    multiple: true,
+  })
+  const Icon = isUploading ? Loader2 : FileUp
+  const limitsId = useId()
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label="Upload documents"
-      aria-disabled={isUploading}
-      onClick={openPicker}
-      onKeyDown={handleKeyDown}
-      onDragOver={handleDragOver}
-      onDragLeave={() => setIsDragging(false)}
-      onDrop={handleDrop}
+      {...getRootProps({
+        role: 'button',
+        'aria-label': 'Upload documents: drop files here or press Enter to choose',
+        'aria-describedby': limitsId,
+      })}
       className={cn(
-        'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border px-6 py-10 text-center transition-colors outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50',
-        isDragging && 'border-primary bg-primary/5',
-        isUploading && 'cursor-progress opacity-70',
+        'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/12 bg-white/[0.02] text-center transition-colors motion-base outline-none hover:border-violet-soft/50 hover:bg-violet/[0.05] focus-visible:border-violet-soft focus-visible:ring-3 focus-visible:ring-ring/50',
+        compact ? 'px-4 py-5' : 'px-6 py-9',
+        isDragActive && 'border-violet-soft bg-violet/10 shadow-halo',
       )}
     >
-      {isUploading ? (
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
-      ) : (
-        <Upload className="size-6 text-muted-foreground" />
-      )}
-      <p className="text-sm font-medium">
-        {isUploading ? 'Uploading…' : 'Drop files here or click to choose'}
+      <input {...getInputProps({ accept: ACCEPT_ATTRIBUTE })} />
+      <span
+        className={cn(
+          'grid place-items-center rounded-xl border border-glass-border bg-glass text-violet-soft transition-transform motion-base group-hover:-translate-y-0.5',
+          compact ? 'size-9' : 'size-11',
+        )}
+      >
+        <Icon className={cn('size-5', isUploading && 'animate-spin')} aria-hidden="true" />
+      </span>
+      <p className="text-sm font-medium text-foreground">
+        {isDragActive ? 'Drop to upload' : 'Drop files here or click to choose'}
       </p>
-      <p className="text-xs text-muted-foreground">
-        {ACCEPTED_EXTENSIONS.map((extension) => extension.toUpperCase()).join(', ')}
+      <p id={limitsId} className="max-w-md text-xs text-muted-foreground">
+        {ACCEPTED_LABEL} · up to {formatBytes(MAX_UPLOAD_BYTES)} each · {MAX_FILES_PER_DROP} files at a time
       </p>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept={ACCEPT_ATTRIBUTE}
-        className="hidden"
-        onChange={handleInputChange}
-      />
     </div>
   )
 }

@@ -1,42 +1,63 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 const BOTTOM_TOLERANCE_PX = 48
 
-interface StickToBottom {
+interface StickToBottom<Content extends HTMLElement> {
   containerRef: RefObject<HTMLDivElement | null>
+  contentRef: RefObject<Content | null>
   handleScroll: () => void
-  stickToBottom: () => void
+  stickToBottom: (smooth?: boolean) => void
+  atBottom: boolean
 }
 
-function isNearBottom(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_TOLERANCE_PX
+export function distanceFromBottom(element: Pick<HTMLElement, 'scrollHeight' | 'scrollTop' | 'clientHeight'>): number {
+  return element.scrollHeight - element.scrollTop - element.clientHeight
 }
 
-export function useStickToBottom(contentVersion: unknown): StickToBottom {
+function scrollToEnd(container: HTMLElement, smooth: boolean) {
+  container.scrollTo({ top: container.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+}
+
+export function useStickToBottom<Content extends HTMLElement = HTMLDivElement>(): StickToBottom<Content> {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const contentRef = useRef<Content | null>(null)
   const shouldStick = useRef(true)
+  const [atBottom, setAtBottom] = useState(true)
 
   const handleScroll = useCallback(() => {
     const container = containerRef.current
-    if (container !== null) {
-      shouldStick.current = isNearBottom(container)
+    if (container === null) {
+      return
     }
+    const near = distanceFromBottom(container) <= BOTTOM_TOLERANCE_PX
+    shouldStick.current = near
+    setAtBottom(near)
   }, [])
 
-  const stickToBottom = useCallback(() => {
+  const stickToBottom = useCallback((smooth: boolean = false) => {
     shouldStick.current = true
+    setAtBottom(true)
     const container = containerRef.current
     if (container !== null) {
-      container.scrollTop = container.scrollHeight
+      scrollToEnd(container, smooth)
     }
   }, [])
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const container = containerRef.current
-    if (container !== null && shouldStick.current) {
-      container.scrollTop = container.scrollHeight
+    const content = contentRef.current
+    if (container === null || content === null) {
+      return
     }
-  }, [contentVersion])
+    const observer = new ResizeObserver(() => {
+      if (shouldStick.current) {
+        scrollToEnd(container, false)
+      }
+    })
+    observer.observe(content)
+    scrollToEnd(container, false)
+    return () => observer.disconnect()
+  }, [])
 
-  return { containerRef, handleScroll, stickToBottom }
+  return { containerRef, contentRef, handleScroll, stickToBottom, atBottom }
 }

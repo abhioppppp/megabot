@@ -63,7 +63,7 @@ export function SqlCard(props: SqlCardProps) {
     >
       <div className="grid gap-2">
         {sql !== null && (
-          <pre className="overflow-x-auto rounded-md border border-trace-border bg-black/30 p-2 text-[0.7rem] leading-relaxed whitespace-pre-wrap text-route-data">
+          <pre className="overflow-x-auto rounded-md border border-trace-border bg-black/30 p-2 text-2xs leading-relaxed whitespace-pre-wrap text-route-data">
             <code>{sql}</code>
           </pre>
         )}

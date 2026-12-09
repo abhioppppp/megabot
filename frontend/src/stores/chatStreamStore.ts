@@ -20,6 +20,8 @@ interface ChatStreamState {
   tool: ToolResultExtra | null
   status: StreamStatus
   error: ChatStreamError | null
+  failedQuestion: string | null
+  failedRunId: string | null
   controller: AbortController | null
   finishedAt: number
   begin: (threadId: string | null, userText: string) => AbortController
@@ -32,6 +34,7 @@ interface ChatStreamState {
   finish: () => void
   stop: () => void
   clearDraft: () => void
+  dismissError: () => void
   reset: () => void
 }
 
@@ -45,6 +48,8 @@ const IDLE_STATE = {
   tool: null as ToolResultExtra | null,
   status: 'idle' as StreamStatus,
   error: null,
+  failedQuestion: null,
+  failedRunId: null,
   controller: null,
   finishedAt: 0,
 }
@@ -64,6 +69,8 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
       tool: null,
       status: 'streaming',
       error: null,
+      failedQuestion: null,
+      failedRunId: null,
       controller,
     })
     return controller
@@ -73,10 +80,11 @@ export const useChatStreamStore = create<ChatStreamState>()((set, get) => ({
   appendToken: (text) => set((state) => ({ assistantText: state.assistantText + text })),
   resetAnswer: () => set({ assistantText: '' }),
   setSaved: (citations, extra, tool) => set({ citations, extra, tool }),
-  fail: (error) => set({ error }),
+  fail: (error) => set((state) => ({ error, failedQuestion: state.pendingUserText, failedRunId: state.runId })),
   finish: () => set({ status: 'finished', controller: null, finishedAt: Date.now() }),
   stop: () => get().controller?.abort(),
   clearDraft: () => set({ pendingUserText: null, runId: null, assistantText: '', citations: [], extra: null, tool: null }),
+  dismissError: () => set({ error: null, failedQuestion: null, failedRunId: null }),
   reset: () => {
     get().controller?.abort()
     set(IDLE_STATE)

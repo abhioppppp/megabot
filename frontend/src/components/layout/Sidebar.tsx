@@ -1,16 +1,36 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Plus, Settings } from 'lucide-react'
+import { Keyboard, LogOut, Plus, Search, Settings, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 
-import { HealthSummary } from '@/components/HealthBadges'
+import { Button, IconButton } from '@/components/kit/Button'
+import { iconButtonClassName } from '@/components/kit/styles'
 import { BrandMark } from '@/components/layout/BrandMark'
 import { QuotaBar } from '@/components/layout/QuotaBar'
 import { SidebarDocuments } from '@/components/layout/SidebarDocuments'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { ThreadList } from '@/features/chat/ThreadList'
+import { SystemStatus } from '@/components/layout/SystemStatus'
+import { keysFor } from '@/features/shell/shortcutCatalog'
+import { ThreadList } from '@/features/threads/ThreadList'
+import { useSignOut } from '@/hooks/useSignOut'
+import { isApplePlatform, shortcutLabel } from '@/lib/shortcuts'
 import { useAuthStore } from '@/stores/authStore'
-import { useChatStreamStore } from '@/stores/chatStreamStore'
-import { useTraceStore } from '@/stores/traceStore'
+import { useLayoutStore } from '@/stores/layoutStore'
+
+function tooltipKeys(action: Parameters<typeof keysFor>[0]): string[] {
+  const apple = isApplePlatform()
+  return keysFor(action).map((key) => shortcutLabel(key, apple))
+}
+
+function SidebarHeader({ onClose }: { onClose?: () => void }) {
+  const togglePalette = useLayoutStore((state) => state.togglePalette)
+  return (
+    <div className="flex items-center gap-1 px-1 pt-1">
+      <div className="min-w-0 flex-1">
+        <BrandMark />
+      </div>
+      <IconButton label="Command palette" icon={<Search />} size="sm" shortcut={tooltipKeys('palette')} onClick={togglePalette} />
+      {onClose ? <IconButton label="Close sidebar" icon={<X />} size="sm" showTooltip={false} onClick={onClose} /> : null}
+    </div>
+  )
+}
 
 function NewChatButton({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
@@ -19,10 +39,7 @@ function NewChatButton({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.()
   }
   return (
-    <Button
-      onClick={startChat}
-      className="aurora-gradient h-9 justify-start gap-2 border-0 text-white shadow-[0_8px_24px_-8px_rgba(124,92,255,0.7)] hover:opacity-90"
-    >
+    <Button variant="primary" onClick={startChat} className="justify-start">
       <Plus aria-hidden="true" />
       New chat
     </Button>
@@ -31,48 +48,47 @@ function NewChatButton({ onNavigate }: { onNavigate?: () => void }) {
 
 function AccountPanel({ onNavigate }: { onNavigate?: () => void }) {
   const email = useAuthStore((state) => state.user?.email)
-  const logout = useAuthStore((state) => state.logout)
-  const resetStream = useChatStreamStore((state) => state.reset)
-  const resetTraces = useTraceStore((state) => state.reset)
-  const queryClient = useQueryClient()
-
-  function handleLogout() {
-    resetStream()
-    resetTraces()
-    logout()
-    queryClient.clear()
-  }
+  const openShortcuts = useLayoutStore((state) => state.setShortcutsOpen)
+  const signOut = useSignOut()
 
   return (
     <div className="grid gap-2">
-      <HealthSummary />
-      <div className="flex items-center gap-2">
+      <SystemStatus />
+      <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={email}>
           {email}
         </span>
+        <IconButton
+          label="Keyboard shortcuts"
+          icon={<Keyboard />}
+          size="sm"
+          shortcut={tooltipKeys('shortcuts')}
+          onClick={() => openShortcuts(true)}
+        />
         <Link
           to="/settings"
           onClick={onNavigate}
           aria-label="Settings"
           title="Settings"
-          className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+          className={iconButtonClassName('ghost', 'sm')}
         >
           <Settings />
         </Link>
-        <Button variant="ghost" size="icon-sm" onClick={handleLogout} aria-label="Log out" title="Log out">
-          <LogOut />
-        </Button>
+        <IconButton label="Log out" icon={<LogOut />} size="sm" onClick={signOut} />
       </div>
     </div>
   )
 }
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+interface SidebarProps {
+  onNavigate?: () => void
+  onClose?: () => void
+}
+
+export function Sidebar({ onNavigate, onClose }: SidebarProps) {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-3">
-      <div className="px-1 pt-1">
-        <BrandMark />
-      </div>
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3">
+      <SidebarHeader onClose={onClose} />
       <NewChatButton onNavigate={onNavigate} />
       <ThreadList onNavigate={onNavigate} />
       <SidebarDocuments onNavigate={onNavigate} />

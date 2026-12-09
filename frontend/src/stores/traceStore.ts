@@ -17,6 +17,7 @@ interface TraceStoreState extends TraceState {
   showRun: (runId: string) => void
   setCitations: (runId: string, citations: Citation[]) => void
   linkMessage: (messageId: string, runId: string) => void
+  forgetRun: (runId: string) => void
   reset: () => void
 }
 
@@ -47,5 +48,11 @@ export const useTraceStore = create<TraceStoreState>()((set, get) => ({
   showRun: (runId) => set({ activeRunId: runId }),
   setCitations: (runId, citations) => set((state) => ({ citations: { ...state.citations, [runId]: citations } })),
   linkMessage: (messageId, runId) => set((state) => ({ messageRuns: { ...state.messageRuns, [messageId]: runId } })),
+  forgetRun: (runId) =>
+    set((state) => ({
+      runs: Object.fromEntries(Object.entries(state.runs).filter(([id]) => id !== runId)),
+      messageRuns: Object.fromEntries(Object.entries(state.messageRuns).filter(([, linked]) => linked !== runId)),
+      activeRunId: state.activeRunId === runId ? null : state.activeRunId,
+    })),
   reset: () => set(INITIAL),
 }))
