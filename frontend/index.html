@@ -10,7 +10,7 @@
     <style>
       html, body { margin: 0; background: #0a0c12; color: #e7e9f2; }
       .boot-screen { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 14px; font: 500 14px/1.4 system-ui, sans-serif; }
-      .boot-mark { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #6a48f5, #9b3fd6 55%, #c0307a); }
+      .boot-mark { width: 56px; height: 56px; }
       .boot-screen p { margin: 0; color: #8b91a8; }
       @media (prefers-reduced-motion: no-preference) { .boot-mark { animation: boot-pulse 1.4s ease-in-out infinite; } }
       @keyframes boot-pulse { 50% { opacity: 0.55; } }
@@ -19,7 +19,7 @@
   <body>
     <div id="root">
       <div class="boot-screen" role="status">
-        <div class="boot-mark"></div>
+        <img class="boot-mark" src="/genworx-mark.svg" alt="" width="56" height="56" />
         <p>Loading GenWorxBot…</p>
       </div>
     </div>
