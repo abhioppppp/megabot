@@ -30,7 +30,7 @@ from app.agents.sql import (
     sql_answer,
 )
 from app.agents.tools.extras import tool_extra
-from app.agents.tools.registry import ToolContext
+from app.agents.tools.registry import ToolContext, ToolDescription
 from app.agents.tools.selection import select_tool
 from app.agents.trace import TraceEvent, emit_trace, trace_step
 from app.agents.untrusted import wrap_source
@@ -46,6 +46,19 @@ CHAT_SYSTEM_PROMPT = (
     "You are GenWorxBot, a helpful assistant. Answer clearly and concisely. "
     "Use Markdown for structure and fenced code blocks with a language tag for code."
 )
+
+CAPABILITIES_HEADING = "\n\nWhat GenWorxBot can do for this user:\n"
+UPLOAD_CAPABILITY = (
+    "- Answer from the user's uploaded documents (Docs mode) and from their uploaded tables with read-only SQL "
+    "(Data mode).\n"
+)
+NO_TOOLS_LINE = "- No extra tools are connected right now.\n"
+CAPABILITIES_RULE = (
+    "When the user asks what you can do or which tools exist, describe the items above. Tools run when the "
+    "planner picks them in Auto mode or when the user chooses Tools mode; you cannot call them in this reply.\n"
+)
+MAX_LISTED_TOOLS = 20
+TOOL_DESCRIPTION_CHARACTERS = 160
 
 PART_NODES: dict[PlanPart, str] = {"documents": "rag_node", "data": "sql_node", "tool": "tool_node"}
 
@@ -301,9 +314,28 @@ async def tool_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[s
     return {"tool_result": result}
 
 
+def tool_summary(description: str) -> str:
+    first_sentence = description.strip().split(". ", 1)[0].rstrip(".")
+    if len(first_sentence) <= TOOL_DESCRIPTION_CHARACTERS:
+        return first_sentence + "."
+    return first_sentence[: TOOL_DESCRIPTION_CHARACTERS - 3].rstrip() + "..."
+
+
+def tool_lines(tools: list[ToolDescription]) -> str:
+    listed = tools[:MAX_LISTED_TOOLS]
+    lines = "".join(f"- Tool {tool['name']}: {tool_summary(tool['description'])}\n" for tool in listed)
+    hidden = len(tools) - len(listed)
+    more = f"- And {hidden} more tools.\n" if hidden > 0 else ""
+    return lines + more if lines else NO_TOOLS_LINE
+
+
+def chat_system_prompt(tools: list[ToolDescription]) -> str:
+    return CHAT_SYSTEM_PROMPT + CAPABILITIES_HEADING + UPLOAD_CAPABILITY + tool_lines(tools) + CAPABILITIES_RULE
+
+
 def chat_messages(state: GraphState, ctx: GraphContext) -> list[ChatMessage]:
     return [
-        {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+        {"role": "system", "content": chat_system_prompt(ctx.deps.registry.list_for_planner())},
         *ctx.history,
         {"role": "user", "content": state["question"]},
     ]
