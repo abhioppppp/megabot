@@ -55,7 +55,7 @@ function SortHeader({ label, sortKey, sort, onSort, className }: SortHeaderProps
         type="button"
         onClick={() => onSort(sortKey)}
         className={cn(
-          'group inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors motion-fast hover:bg-white/5 hover:text-foreground focus-visible:outline-2',
+          'group inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors motion-fast hover:bg-tint/5 hover:text-foreground focus-visible:outline-2',
           active && 'text-foreground',
         )}
       >
@@ -69,7 +69,7 @@ function SortHeader({ label, sortKey, sort, onSort, className }: SortHeaderProps
 function FileTypeChip({ filename }: { filename: string }) {
   const extension = fileExtension(filename)
   return (
-    <span className="rounded border border-white/10 bg-white/5 px-1.5 py-px font-mono text-2xs text-muted-foreground uppercase">
+    <span className="rounded border border-tint/10 bg-tint/5 px-1.5 py-px font-mono text-2xs text-muted-foreground uppercase">
       {extension === '' ? '?' : extension}
     </span>
   )
@@ -110,7 +110,7 @@ function Row({ document, selected, children, onToggle, onOpenDetails }: { docume
   return (
     <tr
       data-state={selected ? 'selected' : undefined}
-      className="border-b border-white/6 transition-colors motion-fast last:border-0 hover:bg-white/[0.03] data-[state=selected]:bg-violet/[0.08]"
+      className="border-b border-tint/6 transition-colors motion-fast last:border-0 hover:bg-tint/[0.03] data-[state=selected]:bg-violet/[0.08]"
     >
       <td className={cn(CELL, 'w-8 pr-0')}>
         <Checkbox
@@ -146,7 +146,7 @@ export function DocumentsTable(props: DocumentsTableProps) {
     <div className="@container">
       <div className="glass overflow-x-auto rounded-2xl">
         <table className="w-full text-sm">
-          <thead className="border-b border-white/8 text-left text-xs text-muted-foreground">
+          <thead className="border-b border-tint/8 text-left text-xs text-muted-foreground">
             <tr>
               <th scope="col" className={cn(CELL, 'w-8 pr-0')}>
                 <Checkbox

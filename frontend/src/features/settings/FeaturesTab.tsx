@@ -19,7 +19,7 @@ function FlagValue({ value }: { value: FeatureFlag['value'] }) {
   if (typeof value === 'boolean') {
     return value ? <StatusBadge tone="success">On</StatusBadge> : <StatusBadge tone="neutral">Off</StatusBadge>
   }
-  return <span className="rounded-md border border-glass-border bg-white/5 px-2 py-0.5 font-mono text-2xs text-foreground">{String(value)}</span>
+  return <span className="rounded-md border border-glass-border bg-tint/5 px-2 py-0.5 font-mono text-2xs text-foreground">{String(value)}</span>
 }
 
 function FlagRow({ flag }: { flag: FeatureFlag }) {

@@ -39,7 +39,7 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
   const bodyId = useId()
   const expandable = children !== undefined && children !== null && children !== false
   return (
-    <li className="trace-fade-in rounded-lg border border-trace-border bg-white/[0.02]">
+    <li className="trace-fade-in rounded-lg border border-trace-border bg-tint/[0.02]">
       <div className="flex items-start gap-2 px-3 py-2">
         <span className="mt-0.5 w-[4.6rem] shrink-0 text-2xs text-muted-foreground tabular-nums">{formatClock(at)}</span>
         <span className="mt-0.5 shrink-0" title={STATUS_TEXT[status]}>
@@ -62,7 +62,7 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
             aria-expanded={expanded}
             aria-controls={bodyId}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${title}`}
-            className="-mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-white/5 hover:text-foreground"
+            className="-mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-tint/5 hover:text-foreground"
           >
             <ChevronRight className={cn('size-3.5 transition-transform', expanded && 'rotate-90')} aria-hidden="true" />
           </button>

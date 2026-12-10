@@ -5,9 +5,9 @@ import type { GraphEdgeState } from '@/features/trace/traceGraph'
 export type TraceFlowEdge = Edge<{ state: GraphEdgeState; reducedMotion: boolean }, 'trace'>
 
 const EDGE_STYLE: Record<GraphEdgeState, { stroke: string; strokeWidth: number; strokeDasharray?: string }> = {
-  idle: { stroke: '#2a3440', strokeWidth: 1.25, strokeDasharray: '3 4' },
-  taken: { stroke: '#a690ff', strokeWidth: 2 },
-  active: { stroke: '#f5b83d', strokeWidth: 2 },
+  idle: { stroke: 'var(--trace-edge-idle)', strokeWidth: 1.25, strokeDasharray: '3 4' },
+  taken: { stroke: 'var(--aurora-violet-soft)', strokeWidth: 2 },
+  active: { stroke: 'var(--aurora-amber)', strokeWidth: 2 },
 }
 
 export function TraceEdge(props: EdgeProps<TraceFlowEdge>) {

@@ -28,7 +28,7 @@ export function TablePreview({ table }: { table: DatasetTable }) {
           <li
             key={column.name}
             title={column.description ?? undefined}
-            className="inline-flex items-baseline gap-1.5 rounded-md border border-white/8 bg-white/[0.03] px-2 py-0.5 text-xs"
+            className="inline-flex items-baseline gap-1.5 rounded-md border border-tint/8 bg-tint/[0.03] px-2 py-0.5 text-xs"
           >
             <code className="font-medium text-foreground">{column.name}</code>
             <span className="font-mono text-2xs text-muted-foreground uppercase">{column.type}</span>

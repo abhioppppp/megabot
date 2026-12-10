@@ -24,7 +24,7 @@ function DroppedRow({ dropped }: { dropped: DroppedPart }) {
       aria-label={`${PART_LABEL[dropped.part]} dropped: ${dropped.reason}`}
       className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground"
     >
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-white/15 px-2 py-0.5 text-2xs line-through decoration-white/30">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-tint/15 px-2 py-0.5 text-2xs line-through decoration-white/30">
         <Ban className="size-3" aria-hidden="true" />
         {PART_LABEL[dropped.part]}
       </span>

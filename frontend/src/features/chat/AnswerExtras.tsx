@@ -37,7 +37,7 @@ export default function AnswerExtras({ message, steps, openSource }: AnswerExtra
       />
       {message.tool?.chart != null && <ToolChart chart={message.tool.chart} />}
       {message.extra !== null && (
-        <Suspense fallback={<div className="mt-3 h-24 animate-pulse rounded-md bg-white/5" />}>
+        <Suspense fallback={<div className="mt-3 h-24 animate-pulse rounded-md bg-tint/5" />}>
           <SqlResult result={message.extra} />
         </Suspense>
       )}

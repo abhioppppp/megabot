@@ -57,7 +57,7 @@ export function ModeSwitch({ disabled }: { disabled: boolean }) {
             onClick={() => setMode(option.value)}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
-              selected ? 'bg-white/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+              selected ? 'bg-tint/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
             )}
           >
             <Icon className={cn('size-3.5', selected && option.tone)} aria-hidden="true" />

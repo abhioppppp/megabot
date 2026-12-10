@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 
 function StatTile({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {
   return (
-    <div className="rounded-lg border border-trace-border bg-white/[0.02] px-3 py-2.5">
+    <div className="rounded-lg border border-trace-border bg-tint/[0.02] px-3 py-2.5">
       <p className="text-3xs tracking-wider text-muted-foreground uppercase">{label}</p>
       <p className="mt-1 font-heading text-xl font-semibold text-foreground tabular-nums">{value}</p>
       {detail !== undefined && <p className="mt-0.5 text-3xs text-muted-foreground">{detail}</p>}
@@ -25,7 +25,7 @@ function NodeTimeBars({ cost }: { cost: CostSummary }) {
       {cost.nodeTimes.map((node) => (
         <li key={node.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_4rem] items-center gap-2 py-1" title={`${node.label}: ${node.durationMs} ms`}>
           <span className="truncate text-xs text-foreground">{node.label}</span>
-          <span className="h-2.5 rounded-r bg-white/[0.04]">
+          <span className="h-2.5 rounded-r bg-tint/[0.04]">
             <span
               className={cn('block h-full rounded-r-[4px]', TONE_FILL[node.tone])}
               style={{ width: `${Math.max(2, (node.durationMs / longest) * 100)}%` }}
