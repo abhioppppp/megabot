@@ -40,7 +40,7 @@
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus {
     -webkit-text-fill-color: var(--foreground);
-    box-shadow: 0 0 0 1000px #141826 inset;
+    box-shadow: 0 0 0 1000px var(--popover) inset;
     caret-color: var(--foreground);
     transition: background-color 9999s ease-out;
   }
@@ -98,10 +98,19 @@
     @apply font-semibold text-foreground;
   }
   .markdown .code-block {
-    @apply overflow-hidden rounded-lg border border-trace-border bg-trace;
+    @apply overflow-hidden rounded-lg border;
+    --trace-border: var(--code-border);
+    --muted-foreground: var(--code-muted);
+    --foreground: var(--code-text);
+    --accent: rgba(255, 255, 255, 0.08);
+    --accent-foreground: var(--code-text);
+    --tint: #ffffff;
+    border-color: var(--code-border);
+    background-color: var(--code-surface);
+    color: var(--code-text);
   }
   .markdown .code-block-header {
-    @apply flex items-center justify-between gap-2 border-b border-trace-border bg-white/[0.03] py-1 pr-1 pl-3 text-2xs text-muted-foreground;
+    @apply flex items-center justify-between gap-2 border-b border-trace-border bg-tint/[0.03] py-1 pr-1 pl-3 text-2xs text-muted-foreground;
   }
   .markdown pre {
     @apply overflow-x-auto p-3 font-mono text-xs leading-normal;
@@ -120,29 +129,29 @@
     @apply border-b border-border px-3 py-1.5 text-left align-top;
   }
   .markdown th {
-    @apply bg-white/[0.04] text-xs font-semibold tracking-wide text-muted-foreground;
+    @apply bg-tint/[0.04] text-xs font-semibold tracking-wide text-muted-foreground;
   }
   .markdown tbody tr:nth-child(even) {
-    @apply bg-white/[0.02];
+    @apply bg-tint/[0.02];
   }
   .markdown tbody tr:last-child td {
     @apply border-b-0;
   }
   .data-table {
-    @apply max-w-full overflow-auto rounded-lg border border-white/8;
+    @apply max-w-full overflow-auto rounded-lg border border-tint/8;
   }
   .data-table table {
     @apply w-full border-collapse text-xs;
   }
   .data-table th,
   .data-table td {
-    @apply border-b border-white/6 px-2.5 py-1.5 text-left align-top whitespace-nowrap;
+    @apply border-b border-tint/6 px-2.5 py-1.5 text-left align-top whitespace-nowrap;
   }
   .data-table th {
     @apply sticky top-0 bg-popover font-semibold text-muted-foreground;
   }
   .data-table tbody tr:nth-child(even) {
-    @apply bg-white/[0.02];
+    @apply bg-tint/[0.02];
   }
   .data-table tbody tr:last-child td {
     @apply border-b-0;

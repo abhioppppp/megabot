@@ -67,7 +67,7 @@ function OverrideControl({ document, isPending, onReindex }: OverrideControlProp
   const busy = isInProgress(document) || isPending
   return (
     <div className="grid gap-2">
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-white/5 p-1" role="radiogroup" aria-label="Route">
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-tint/5 p-1" role="radiogroup" aria-label="Route">
         {OVERRIDE_CHOICES.map((option) => (
           <button
             key={option.value}
@@ -183,7 +183,7 @@ function ProcessingTab({ details, isReindexing, onReindex }: ProcessingTabProps)
           <Fact label="Decided by" value={decidedBy(details.ingestion_log)} />
           <Fact label="Model requests spent" value={details.requests_spent} />
         </dl>
-        {details.router_reason !== null && <p className="rounded-lg bg-white/5 p-2.5 text-sm">{details.router_reason}</p>}
+        {details.router_reason !== null && <p className="rounded-lg bg-tint/5 p-2.5 text-sm">{details.router_reason}</p>}
       </Section>
       <Section title="Override">
         <OverrideControl

@@ -19,11 +19,11 @@ const STATE_TEXT: Record<GraphNodeState, string> = {
 }
 
 const STATE_FRAME: Record<GraphNodeState, string> = {
-  idle: 'border-trace-border bg-[#0d1218] text-foreground/80',
-  running: 'border-current bg-[#0f1620] text-foreground',
+  idle: 'border-trace-border bg-trace-node text-foreground/80',
+  running: 'border-current bg-trace-node-active text-foreground',
   done: 'border-green/70 bg-green/[0.07] text-foreground shadow-done',
   error: 'border-destructive/80 bg-destructive/10 text-foreground',
-  skipped: 'border-dashed border-white/25 bg-transparent text-muted-foreground',
+  skipped: 'border-dashed border-tint/25 bg-transparent text-muted-foreground',
   not_taken: 'border-trace-border bg-transparent text-muted-foreground opacity-50',
 }
 

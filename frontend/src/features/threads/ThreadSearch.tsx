@@ -65,7 +65,7 @@ export function ThreadSearch({ value, onChange }: ThreadSearchProps) {
         aria-label="Search chats"
         aria-keyshortcuts="/"
         autoComplete="off"
-        className="peer h-8 border-glass-border bg-white/[0.03] pr-8 pl-8 text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="peer h-8 border-glass-border bg-tint/[0.03] pr-8 pl-8 text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value === '' ? (
         <Shortcut

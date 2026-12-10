@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { LoadingRegion, SkeletonText } from '@/components/kit/Skeleton'
 import { AuroraBackground } from '@/components/layout/AuroraBackground'
 import { Toaster } from '@/components/ui/sonner'
+import { useApplyTheme } from '@/hooks/useResolvedTheme'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChatPage } from '@/features/chat/ChatPage'
 import { GuestOnly } from '@/features/auth/GuestOnly'
@@ -89,6 +90,7 @@ function AppRoutes() {
 }
 
 export default function App() {
+  useApplyTheme()
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={250}>

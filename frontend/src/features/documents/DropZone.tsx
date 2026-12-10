@@ -32,7 +32,7 @@ export function DropZone({ isUploading, onFiles, compact = false }: DropZoneProp
         'aria-describedby': limitsId,
       })}
       className={cn(
-        'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/12 bg-white/[0.02] text-center transition-colors motion-base outline-none hover:border-violet-soft/50 hover:bg-violet/[0.05] focus-visible:border-violet-soft focus-visible:ring-3 focus-visible:ring-ring/50',
+        'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-tint/12 bg-tint/[0.02] text-center transition-colors motion-base outline-none hover:border-violet-soft/50 hover:bg-violet/[0.05] focus-visible:border-violet-soft focus-visible:ring-3 focus-visible:ring-ring/50',
         compact ? 'px-4 py-5' : 'px-6 py-9',
         isDragActive && 'border-violet-soft bg-violet/10 shadow-halo',
       )}

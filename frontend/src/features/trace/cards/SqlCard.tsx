@@ -21,7 +21,7 @@ function finalSql({ step, repairs, validated }: SqlCardProps): string | null {
 
 function ValidationBadge({ validated }: { validated: TraceStep | null }) {
   if (validated === null) {
-    return <Badge className="border-white/15 text-muted-foreground">not validated</Badge>
+    return <Badge className="border-tint/15 text-muted-foreground">not validated</Badge>
   }
   if (validated.status === 'running') {
     return <Badge className="border-amber/40 bg-amber/10 text-amber">validating</Badge>
@@ -63,7 +63,7 @@ export function SqlCard(props: SqlCardProps) {
     >
       <div className="grid gap-2">
         {sql !== null && (
-          <pre className="overflow-x-auto rounded-md border border-trace-border bg-black/30 p-2 text-2xs leading-relaxed whitespace-pre-wrap text-route-data">
+          <pre className="overflow-x-auto rounded-md border border-trace-border bg-well p-2 text-2xs leading-relaxed whitespace-pre-wrap text-route-data">
             <code>{sql}</code>
           </pre>
         )}

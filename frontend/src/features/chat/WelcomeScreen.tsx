@@ -19,7 +19,7 @@ function PromptCard({ suggestion, onPick }: { suggestion: SuggestedPrompt; onPic
       <button
         type="button"
         onClick={() => onPick(suggestion.prompt)}
-        className="glass group grid h-full w-full gap-1 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-violet-soft/50 hover:bg-white/[0.06] focus-visible:outline-2"
+        className="glass group grid h-full w-full gap-1 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-violet-soft/50 hover:bg-tint/[0.06] focus-visible:outline-2"
       >
         <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
           <Icon className={cn('size-4 shrink-0', className)} aria-hidden="true" />

@@ -70,4 +70,10 @@
     opacity: 0.22;
     animation: aurora-drift-pink 54s var(--motion-ease) infinite;
   }
+  :root.light .aurora-orb {
+    opacity: 0.16;
+  }
+  :root.light .aurora-orb-pink {
+    opacity: 0.1;
+  }
 }

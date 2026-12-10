@@ -52,7 +52,7 @@ export function RetrievalCard({ step, hits }: { step: TraceStep; hits: Retrieval
                 <td className="py-1 tabular-nums">{rank(hit.keywordRank)}</td>
                 <td className="py-1 pr-2" title={`fused score ${hit.fusedScore}`}>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 flex-1 rounded-full bg-white/5">
+                    <span className="h-1.5 flex-1 rounded-full bg-tint/5">
                       <span
                         className="block h-full rounded-full bg-route-documents"
                         style={{ width: `${top > 0 ? Math.max(6, (hit.fusedScore / top) * 100) : 0}%` }}

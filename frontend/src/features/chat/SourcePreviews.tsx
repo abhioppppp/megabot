@@ -53,7 +53,7 @@ function PreviewTable({ result }: { result: SqlResultExtra }) {
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full text-left text-2xs">
-        <thead className="bg-white/[0.04] text-muted-foreground">
+        <thead className="bg-tint/[0.04] text-muted-foreground">
           <tr>
             {preview.columns.map((column) => (
               <th key={column} scope="col" className="px-2 py-1 font-medium whitespace-nowrap">

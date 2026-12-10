@@ -47,7 +47,7 @@ export function RecoveryScreen({ error, variant, onRetry }: RecoveryScreenProps)
             </a>
           </Button>
         </div>
-        <details className="rounded-lg border border-glass-border bg-black/20 px-3 py-2 text-left text-xs text-muted-foreground">
+        <details className="rounded-lg border border-glass-border bg-well px-3 py-2 text-left text-xs text-muted-foreground">
           <summary className="cursor-pointer select-none">Technical details</summary>
           <pre className="mt-2 font-mono break-words whitespace-pre-wrap text-foreground/80">{error.message || error.name}</pre>
         </details>
