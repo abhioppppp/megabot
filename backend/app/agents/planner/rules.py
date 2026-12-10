@@ -1,6 +1,6 @@
 import re
 
-from app.agents.planner.catalog import PlannerCatalog
+from app.agents.planner.catalog import SEARCHABLE_KINDS, PlannerCatalog
 from app.agents.planner.schema import (
     PART_ROUTES,
     DroppedPart,
@@ -29,7 +29,13 @@ DOCUMENT_WORDS = frozenset(
 )
 DOCUMENT_PHRASES = ("according to",)
 FILENAME_WORD_PATTERN = re.compile(r"[a-z0-9]+")
-GENERIC_FILENAME_WORDS = frozenset({"sample", "example", "file", "final", "copy", "draft", "new", "the", "and", "for"})
+GENERIC_FILENAME_WORDS = frozenset(
+    {
+        "sample", "example", "file", "final", "copy", "draft", "new", "the", "and", "for",
+        "book", "chapter", "part", "phase", "volume", "note", "report", "document", "data", "version",
+    }
+)
+KNOWLEDGE_LOOKUP_TOOLS = frozenset({"wikipedia_lookup"})
 MIN_FILENAME_WORD_LENGTH = 3
 
 
@@ -69,19 +75,14 @@ def mentions_column(normalized: str, words: set[str], column_names: frozenset[st
 def filename_words(catalog: PlannerCatalog) -> set[str]:
     words: set[str] = set()
     for document in catalog.documents:
-        stem = document.name.lower().rsplit(".", 1)[0]
-        words.update(
-            word
-            for word in FILENAME_WORD_PATTERN.findall(stem)
-            if len(word) >= MIN_FILENAME_WORD_LENGTH and not word.isdigit() and word not in GENERIC_FILENAME_WORDS
-        )
+        words.update(name_words(document.name))
     return words
 
 
 def mentions_documents(normalized: str, words: set[str], catalog: PlannerCatalog) -> bool:
     if words & DOCUMENT_WORDS or any(phrase in normalized for phrase in DOCUMENT_PHRASES):
         return True
-    return bool(words & filename_words(catalog))
+    return bool({singular(word) for word in words} & filename_words(catalog))
 
 
 def fallback_route(question: str, catalog: PlannerCatalog) -> Plan:
@@ -152,3 +153,65 @@ def sanitize(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> tup
         }
     )
     return cleaned, dropped
+
+
+def singular(word: str) -> str:
+    if len(word) > MIN_FILENAME_WORD_LENGTH and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def name_words(name: str) -> set[str]:
+    stem = name.lower().rsplit(".", 1)[0]
+    return {
+        singular(word)
+        for word in FILENAME_WORD_PATTERN.findall(stem)
+        if len(word) >= MIN_FILENAME_WORD_LENGTH and not word.isdigit() and singular(word) not in GENERIC_FILENAME_WORDS
+    }
+
+
+def question_words(question: str) -> set[str]:
+    return {singular(word) for word in WORD_PATTERN.findall(normalize(question))}
+
+
+def matched_document(question: str, catalog: PlannerCatalog) -> tuple[str, str] | None:
+    words = question_words(question)
+    for document in catalog.documents:
+        if document.kind not in SEARCHABLE_KINDS:
+            continue
+        shared = sorted(words & name_words(document.name))
+        if shared:
+            return document.name, shared[0]
+    return None
+
+
+def is_steerable(plan: Plan) -> bool:
+    if plan.route == "chat":
+        return True
+    return plan.route == "tool" and plan.tool_call is not None and plan.tool_call.tool in KNOWLEDGE_LOOKUP_TOOLS
+
+
+def steer_reason(plan: Plan, word: str, filename: str) -> str:
+    chosen = plan.tool_call.tool if plan.route == "tool" and plan.tool_call is not None else plan.route
+    return (
+        f"The planner chose {chosen}, but your question mentions '{word}', which matches {filename}, "
+        "so your documents are searched first."
+    )
+
+
+def steer_to_documents(plan: Plan, question: str, catalog: PlannerCatalog) -> Plan | None:
+    if not plan.safe or not is_steerable(plan):
+        return None
+    match = matched_document(question, catalog)
+    if match is None:
+        return None
+    filename, word = match
+    return plan.model_copy(
+        update={
+            "route": "rag",
+            "combine": [],
+            "documents_first": False,
+            "tool_call": None,
+            "reason": steer_reason(plan, word, filename),
+        }
+    )
