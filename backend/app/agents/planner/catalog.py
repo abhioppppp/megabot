@@ -112,6 +112,14 @@ def render_table(table: CatalogTableEntry) -> str:
     return f"- {table.table_name} from {table.label}: {columns}{more}"
 
 
+def readable_name(filename: str) -> str:
+    return " ".join(filename.replace("_", " ").split())
+
+
+def render_document(document: CatalogDocument) -> str:
+    return f"- {readable_name(document.name)} ({document.kind})"
+
+
 def render_tool(tool: ToolDescription) -> str:
     schema = json.dumps(tool["input_schema"], separators=(",", ":"))
     return f"- {tool['name']}: {tool['description']} Input schema: {schema}"
@@ -124,7 +132,7 @@ def render_section(title: str, lines: list[str]) -> str:
 def render_catalog(catalog: PlannerCatalog, max_characters: int) -> str:
     sections = [
         render_section("Tools", [render_tool(tool) for tool in catalog.tools]),
-        render_section("Documents", [f"- {document.name} ({document.kind})" for document in catalog.documents]),
+        render_section("Documents", [render_document(document) for document in catalog.documents]),
         render_section("Tables", [render_table(table) for table in catalog.tables]),
     ]
     text = "\n\n".join(sections)
