@@ -2,6 +2,7 @@ import { LogOut } from 'lucide-react'
 
 import { Button } from '@/components/kit/Button'
 import { Surface } from '@/components/kit/Surface'
+import { AppearanceSection } from '@/features/settings/AppearanceSection'
 import { useSignOut } from '@/hooks/useSignOut'
 import { useAuthStore, type AuthUser } from '@/stores/authStore'
 
@@ -55,6 +56,7 @@ export function AccountTab() {
           <ProfileRow label="Member since" value={joinedOn(user.created_at)} />
         </dl>
       </Surface>
+      <AppearanceSection />
       <Surface className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid gap-0.5">
           <p className="text-sm font-medium">Sign out</p>
