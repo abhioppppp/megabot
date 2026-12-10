@@ -13,12 +13,12 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.graph.builder import ChatGraph, compile_graph, run_turn
-from app.agents.graph.nodes import CHAT_SYSTEM_PROMPT
+from app.agents.graph.nodes import CHAT_SYSTEM_PROMPT, chat_system_prompt
 from app.agents.graph.runtime import GraphContext, GraphDependencies, GraphState
 from app.agents.planner.schema import Plan, ToolCallRequest
 from app.agents.rag import NO_ANSWER_MESSAGE
 from app.agents.tools.defaults import build_local_registry
-from app.agents.tools.registry import ToolRegistry
+from app.agents.tools.registry import ToolDescription, ToolRegistry
 from app.agents.tools.selection import ToolChoice
 from app.api.dependencies import (
     get_chat_gateway,
@@ -376,7 +376,7 @@ async def test_auto_mode_hands_off_to_chat_when_documents_have_nothing_relevant(
 
     assert [node for node, status in harness.node_order() if status == "end"] == ["rag_node", "chat_node"]
     assert len(harness.answers.prompts) == 1
-    assert harness.answers.prompts[0][0]["content"] == CHAT_SYSTEM_PROMPT
+    assert harness.answers.prompts[0][0]["content"].startswith(CHAT_SYSTEM_PROMPT)
     assert context.output.text() == "Final answer [1]."
     assert context.output.citations == []
     ends = trace_ends(harness)
@@ -405,7 +405,7 @@ async def test_a_general_question_goes_to_chat_when_the_planner_is_down(harness:
     event = harness.plan_event()
     assert event["source"] == "fallback" and event["plan"]["route"] == "chat"
     assert harness.retrieval.searches == []
-    assert harness.answers.prompts[0][0]["content"] == CHAT_SYSTEM_PROMPT
+    assert harness.answers.prompts[0][0]["content"].startswith(CHAT_SYSTEM_PROMPT)
     assert context.output.text() == "Final answer [1]."
 
 
@@ -555,3 +555,39 @@ async def test_a_failing_tool_does_not_block_the_other_parts_of_a_hybrid_run(har
     assert state["tool_result"] is not None and state["tool_result"]["error"] == "division by zero"
     assert context.output.tool_extra is None
     assert [citation.n for citation in context.output.citations] == [1]
+
+
+def test_the_chat_prompt_lists_the_connected_tools() -> None:
+    tools: list[ToolDescription] = [
+        {"name": "calculator", "description": "Evaluates arithmetic. Use it for sums.", "input_schema": {}, "examples": []},
+        {"name": "make_chart", "description": "Draws a chart from rows.", "input_schema": {}, "examples": []},
+    ]
+
+    prompt = chat_system_prompt(tools)
+
+    assert prompt.startswith(CHAT_SYSTEM_PROMPT)
+    assert "- Tool calculator: Evaluates arithmetic.\n" in prompt
+    assert "- Tool make_chart: Draws a chart from rows.\n" in prompt
+    assert "Docs mode" in prompt and "Data mode" in prompt
+    assert "you cannot call them in this reply" in prompt
+
+
+def test_the_chat_prompt_says_when_no_tools_are_connected() -> None:
+    prompt = chat_system_prompt([])
+
+    assert "- No extra tools are connected right now.\n" in prompt
+    assert "- Tool " not in prompt
+
+
+def test_the_chat_prompt_caps_long_tool_lists() -> None:
+    long_description = "word " * 80
+    tools: list[ToolDescription] = [
+        {"name": f"tool_{index}", "description": long_description, "input_schema": {}, "examples": []}
+        for index in range(25)
+    ]
+
+    prompt = chat_system_prompt(tools)
+
+    assert prompt.count("- Tool ") == 20
+    assert "- And 5 more tools.\n" in prompt
+    assert "...\n" in prompt and "....\n" not in prompt
