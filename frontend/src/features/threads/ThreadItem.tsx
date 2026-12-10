@@ -71,7 +71,7 @@ function RenameField({ initialTitle, onSubmit, onCancel }: RenameFieldProps) {
       maxLength={MAX_THREAD_TITLE_LENGTH}
       aria-label="Chat title"
       autoFocus
-      className="h-9 w-full rounded-lg border border-violet-soft/60 bg-white/[0.04] px-2.5 text-sm text-foreground ring-3 ring-violet-soft/20 outline-none"
+      className="h-9 w-full rounded-lg border border-violet-soft/60 bg-tint/[0.04] px-2.5 text-sm text-foreground ring-3 ring-violet-soft/20 outline-none"
     />
   )
 }

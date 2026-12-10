@@ -15,7 +15,7 @@ export function Shortcut({ keys, className }: ShortcutProps) {
         <Kbd
           key={key}
           className={cn(
-            'border border-white/10 bg-white/5 font-mono text-2xs text-muted-foreground',
+            'border border-tint/10 bg-tint/5 font-mono text-2xs text-muted-foreground',
             /^[A-Z]$/.test(key) && 'font-sans font-semibold',
           )}
         >

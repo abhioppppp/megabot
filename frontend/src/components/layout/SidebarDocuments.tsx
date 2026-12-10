@@ -29,7 +29,7 @@ export function SidebarDocuments({ onNavigate }: { onNavigate?: () => void }) {
         </span>
       )}
       {summary !== null && (
-        <span className="shrink-0 rounded-full bg-white/[0.06] px-1.5 text-2xs text-muted-foreground tabular-nums" aria-hidden="true">
+        <span className="shrink-0 rounded-full bg-tint/[0.06] px-1.5 text-2xs text-muted-foreground tabular-nums" aria-hidden="true">
           {summary.total}
         </span>
       )}

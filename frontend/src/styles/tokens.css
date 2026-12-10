@@ -51,6 +51,11 @@
     --color-glass-border: var(--glass-border);
     --color-trace: var(--trace-background);
     --color-trace-border: var(--trace-border);
+    --color-tint: var(--tint);
+    --color-well: var(--well);
+    --color-drawer: var(--drawer-surface);
+    --color-trace-node: var(--trace-node);
+    --color-trace-node-active: var(--trace-node-active);
     --color-route-documents: var(--route-documents);
     --color-route-data: var(--route-data);
     --color-route-tool: var(--route-tool);
@@ -66,7 +71,7 @@
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
 
-    --shadow-float: 0 12px 40px -12px rgba(0, 0, 0, 0.6);
+    --shadow-float: 0 12px 40px -12px var(--shadow-color);
     --shadow-glow-sm: 0 6px 20px -6px rgba(124, 92, 255, 0.8);
     --shadow-glow: 0 10px 30px -12px rgba(124, 92, 255, 0.8);
     --shadow-halo: 0 0 32px rgba(124, 92, 255, 0.45);
@@ -99,6 +104,18 @@
 
     --trace-background: #090c10;
     --trace-border: #1c242d;
+    --tint: #ffffff;
+    --well: rgba(0, 0, 0, 0.3);
+    --drawer-surface: #0d1018;
+    --trace-node: #0d1218;
+    --trace-node-active: #0f1620;
+    --trace-edge-idle: #2a3440;
+    --shadow-color: rgba(0, 0, 0, 0.6);
+
+    --code-surface: #090c10;
+    --code-border: #1c242d;
+    --code-text: #e7e9f2;
+    --code-muted: #8b91a8;
 
     --route-documents: var(--aurora-teal);
     --route-data: var(--aurora-pink);
@@ -152,4 +169,43 @@
     --z-popover: 60;
     --z-palette: 70;
     --z-toast: 80;
+}
+
+:root.light {
+    color-scheme: light;
+
+    --aurora-background: #f6f7fb;
+    --aurora-text: #161a2b;
+    --aurora-muted: #555d75;
+    --aurora-violet: #6a48f5;
+    --aurora-violet-soft: #5638e0;
+    --aurora-violet-deep: #5b3ee8;
+    --aurora-teal: #0f766e;
+    --aurora-pink: #be185d;
+    --aurora-amber: #b45309;
+    --aurora-green: #15803d;
+
+    --glass: rgba(255, 255, 255, 0.62);
+    --glass-strong: rgba(255, 255, 255, 0.8);
+    --glass-border: rgba(22, 26, 43, 0.1);
+
+    --trace-background: #eef0f6;
+    --trace-border: #d6dae6;
+    --tint: #161a2b;
+    --well: rgba(22, 26, 43, 0.05);
+    --drawer-surface: #f8f9fc;
+    --trace-node: #ffffff;
+    --trace-node-active: #f1eeff;
+    --trace-edge-idle: #b9bfcf;
+    --shadow-color: rgba(22, 26, 43, 0.18);
+
+    --route-synthesis: #454b63;
+
+    --popover: #ffffff;
+    --muted: rgba(22, 26, 43, 0.05);
+    --accent: rgba(22, 26, 43, 0.06);
+    --destructive: #dc2626;
+    --input: rgba(22, 26, 43, 0.16);
+    --sidebar: rgba(255, 255, 255, 0.55);
+    --sidebar-accent: rgba(22, 26, 43, 0.06);
 }

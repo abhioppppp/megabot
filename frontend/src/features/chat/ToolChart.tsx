@@ -50,7 +50,7 @@ export function ToolChart({ chart }: { chart: ChartResult }) {
         <p className="text-xs text-muted-foreground">The chart query returned no rows.</p>
       ) : (
         <div role="img" aria-label={chartSummary(chart)} className="h-64 w-full min-w-0">
-          <Suspense fallback={<div className="h-full w-full animate-pulse rounded-md bg-white/5" />}>
+          <Suspense fallback={<div className="h-full w-full animate-pulse rounded-md bg-tint/5" />}>
             <ToolChartCanvas chart={chart} animate={!reducedMotion} />
           </Suspense>
         </div>

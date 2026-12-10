@@ -21,7 +21,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'aurora-gradient border-0 text-white shadow-glow-sm hover:opacity-90',
-        secondary: 'glass text-foreground hover:bg-glass-strong hover:border-white/20',
+        secondary: 'glass text-foreground hover:bg-glass-strong hover:border-tint/20',
         outline: 'border border-input bg-transparent text-foreground hover:bg-accent',
         ghost: 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
         danger: 'border border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25',

@@ -20,7 +20,7 @@ const surfaceVariants = cva('rounded-xl', {
       lg: 'p-6',
     },
     interactive: {
-      true: 'transition-[background-color,border-color] motion-fast hover:border-white/20 hover:bg-glass-strong',
+      true: 'transition-[background-color,border-color] motion-fast hover:border-tint/20 hover:bg-glass-strong',
       false: '',
     },
   },
