@@ -7,6 +7,7 @@ import { BrandMark } from '@/components/layout/BrandMark'
 import { QuotaBar } from '@/components/layout/QuotaBar'
 import { SidebarDocuments } from '@/components/layout/SidebarDocuments'
 import { SystemStatus } from '@/components/layout/SystemStatus'
+import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { keysFor } from '@/features/shell/shortcutCatalog'
 import { ThreadList } from '@/features/threads/ThreadList'
 import { useSignOut } from '@/hooks/useSignOut'
@@ -58,6 +59,7 @@ function AccountPanel({ onNavigate }: { onNavigate?: () => void }) {
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={email}>
           {email}
         </span>
+        <ThemeToggle />
         <IconButton
           label="Keyboard shortcuts"
           icon={<Keyboard />}

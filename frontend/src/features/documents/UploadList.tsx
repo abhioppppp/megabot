@@ -45,7 +45,7 @@ function UploadProgress({ entry }: { entry: UploadEntry }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
-      className="h-1.5 overflow-hidden rounded-full bg-white/8"
+      className="h-1.5 overflow-hidden rounded-full bg-tint/8"
     >
       <div
         className={cn('h-full rounded-full bg-violet transition-[width] motion-base', entry.phase === 'waiting' && 'opacity-0')}

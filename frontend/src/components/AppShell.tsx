@@ -23,7 +23,7 @@ function LazyTracePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-const DRAWER_SURFACE = 'border-glass-border bg-[#0d1018]/95 p-0 backdrop-blur-xl'
+const DRAWER_SURFACE = 'border-glass-border bg-drawer/95 p-0 backdrop-blur-xl'
 
 function keepEscapeInTextFields(event: KeyboardEvent) {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {

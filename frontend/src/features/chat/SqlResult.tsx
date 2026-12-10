@@ -156,7 +156,7 @@ export function SqlResult({ result }: { result: SqlResultExtra }) {
             )}
           </div>
           {showChart && chart !== null ? (
-            <Suspense fallback={<div className="h-64 w-full animate-pulse rounded-md border border-border bg-white/5" />}>
+            <Suspense fallback={<div className="h-64 w-full animate-pulse rounded-md border border-border bg-tint/5" />}>
               <SqlBarChart spec={chart} />
             </Suspense>
           ) : (

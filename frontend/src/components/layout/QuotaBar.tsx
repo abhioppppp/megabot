@@ -26,7 +26,7 @@ function QuotaMeter({ quota }: { quota: QuotaResponse }) {
         aria-valuemax={quota.limit}
         aria-valuenow={quota.used}
         aria-valuetext={`${quota.used} of ${quota.limit} used`}
-        className="h-1.5 overflow-hidden rounded-full bg-white/10"
+        className="h-1.5 overflow-hidden rounded-full bg-tint/10"
       >
         <div
           className={cn('h-full rounded-full transition-[width] motion-slow', isQuotaLow(quota) ? 'bg-destructive' : 'aurora-gradient')}
