@@ -16,7 +16,7 @@ interface EmptyStateProps {
 export function EmptyState({ icon: Icon, title, description, action, className, compact = false }: EmptyStateProps) {
   return (
     <div className={cn('flex flex-col items-center justify-center gap-3 text-center', compact ? 'px-3 py-6' : 'px-6 py-12', className)}>
-      <div className="grid size-11 place-items-center rounded-2xl border border-glass-border bg-glass text-violet-soft shadow-halo">
+      <div className="grid size-11 place-items-center rounded-2xl border border-glass-border bg-glass text-primary shadow-halo">
         <Icon className="size-5" aria-hidden="true" />
       </div>
       <div className="grid max-w-sm gap-1">

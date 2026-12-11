@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 
 interface LayoutState {
   tracePanelOpen: boolean
@@ -21,35 +20,25 @@ interface LayoutState {
   consumeThreadSearchFocus: () => void
 }
 
-export const LAYOUT_STORAGE_KEY = 'megabot-layout'
-
-export const useLayoutStore = create<LayoutState>()(
-  persist(
-    (set) => ({
-      tracePanelOpen: true,
-      traceDrawerOpen: false,
-      sidebarDrawerOpen: false,
-      paletteOpen: false,
-      shortcutsOpen: false,
-      documentsSheetOpen: false,
-      threadSearchFocusRequested: false,
-      setTracePanelOpen: (open) => set({ tracePanelOpen: open }),
-      setTraceDrawerOpen: (open) => set({ traceDrawerOpen: open }),
-      setSidebarDrawerOpen: (open) => set({ sidebarDrawerOpen: open }),
-      toggleTrace: (docked) =>
-        set((state) =>
-          docked ? { tracePanelOpen: !state.tracePanelOpen } : { traceDrawerOpen: !state.traceDrawerOpen },
-        ),
-      setPaletteOpen: (open) => set({ paletteOpen: open }),
-      togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen, shortcutsOpen: false })),
-      setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
-      setDocumentsSheetOpen: (open) => set({ documentsSheetOpen: open }),
-      requestThreadSearchFocus: () => set({ threadSearchFocusRequested: true }),
-      consumeThreadSearchFocus: () => set({ threadSearchFocusRequested: false }),
-    }),
-    {
-      name: LAYOUT_STORAGE_KEY,
-      partialize: (state) => ({ tracePanelOpen: state.tracePanelOpen }),
-    },
-  ),
-)
+export const useLayoutStore = create<LayoutState>()((set) => ({
+  tracePanelOpen: false,
+  traceDrawerOpen: false,
+  sidebarDrawerOpen: false,
+  paletteOpen: false,
+  shortcutsOpen: false,
+  documentsSheetOpen: false,
+  threadSearchFocusRequested: false,
+  setTracePanelOpen: (open) => set({ tracePanelOpen: open }),
+  setTraceDrawerOpen: (open) => set({ traceDrawerOpen: open }),
+  setSidebarDrawerOpen: (open) => set({ sidebarDrawerOpen: open }),
+  toggleTrace: (docked) =>
+    set((state) =>
+      docked ? { tracePanelOpen: !state.tracePanelOpen } : { traceDrawerOpen: !state.traceDrawerOpen },
+    ),
+  setPaletteOpen: (open) => set({ paletteOpen: open }),
+  togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen, shortcutsOpen: false })),
+  setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
+  setDocumentsSheetOpen: (open) => set({ documentsSheetOpen: open }),
+  requestThreadSearchFocus: () => set({ threadSearchFocusRequested: true }),
+  consumeThreadSearchFocus: () => set({ threadSearchFocusRequested: false }),
+}))

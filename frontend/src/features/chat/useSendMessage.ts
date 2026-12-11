@@ -14,6 +14,7 @@ import {
 } from '@/features/chat/chatApi'
 import { threadKeys } from '@/features/chat/queries'
 import { toTraceRecord } from '@/features/trace/traceTypes'
+import { revealDockedTracePanel } from '@/features/trace/useRunTrace'
 import { ApiError } from '@/lib/api'
 import { useChatStreamStore, type ChatStreamError } from '@/stores/chatStreamStore'
 import { useTraceStore } from '@/stores/traceStore'
@@ -54,6 +55,7 @@ function recordLiveTrace(seq: number, payload: unknown): void {
   if (traces.liveRunId !== runId) {
     traces.startLiveRun(runId)
     useChatStreamStore.getState().setRunId(runId)
+    revealDockedTracePanel()
   }
   traces.receive(runId, [record])
 }

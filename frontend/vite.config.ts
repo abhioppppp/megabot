@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const sourceDirectory = fileURLToPath(new URL('./src', import.meta.url))
-const PRIMARY_FONT_FILE = /inter-latin-wght-normal-[\w-]+\.woff2$/
+const PRIMARY_FONT_FILE = /ibm-plex-sans-latin-400-normal-[\w-]+\.woff2$/
 
 function preloadPrimaryFont(): Plugin {
   return {

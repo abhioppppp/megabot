@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { displayName, libraryKind, suggestedPrompts } from '@/features/chat/suggestedPrompts'
+import { displayName, shortenMiddle, suggestedPrompts, summarizeLibrary } from '@/features/chat/suggestedPrompts'
 import type { DocumentItem } from '@/features/documents/documentsApi'
 
 function document(filename: string, overrides: Partial<DocumentItem> = {}): DocumentItem {
@@ -26,50 +26,85 @@ function document(filename: string, overrides: Partial<DocumentItem> = {}): Docu
 const report = document('report.pdf')
 const sales = document('sales.csv', { store: 'sql', detected_type: 'structured', created_at: '2026-02-01T00:00:00Z' })
 
-describe('libraryKind', () => {
-  it.each([
-    [[], 'empty'],
-    [[report], 'documents'],
-    [[sales], 'tables'],
-    [[report, sales], 'both'],
-    [[document('mixed.xlsx', { store: 'both' })], 'both'],
-    [[document('pending.pdf', { status: 'processing' })], 'empty'],
-  ] as const)('classifies a library', (documents, kind) => {
-    expect(libraryKind(documents)).toBe(kind)
+describe('summarizeLibrary', () => {
+  it('counts ready and still-processing files and ignores failed ones', () => {
+    const documents = [
+      report,
+      sales,
+      document('queued.pdf', { status: 'queued' }),
+      document('uploading.pdf', { status: 'uploaded' }),
+      document('running.pdf', { status: 'processing' }),
+      document('broken.pdf', { status: 'failed' }),
+    ]
+    expect(summarizeLibrary(documents)).toEqual({ ready: 2, pending: 3 })
+  })
+
+  it('reports an empty library', () => {
+    expect(summarizeLibrary([])).toEqual({ ready: 0, pending: 0 })
   })
 })
 
 describe('suggestedPrompts', () => {
-  it('offers four general prompts when nothing is uploaded', () => {
-    const prompts = suggestedPrompts([])
-    expect(prompts).toHaveLength(4)
-    expect(prompts.some((prompt) => prompt.tone === 'documents' || prompt.tone === 'data')).toBe(false)
+  it('suggests nothing when no file is ready', () => {
+    expect(suggestedPrompts([])).toEqual([])
+    expect(suggestedPrompts([document('pending.pdf', { status: 'processing' })])).toEqual([])
+    expect(suggestedPrompts([document('broken.pdf', { status: 'failed' })])).toEqual([])
   })
 
-  it('names the newest document for prose uploads', () => {
+  it('asks about the newest document first, then a second document', () => {
     const older = document('old-notes.pdf', { created_at: '2025-01-01T00:00:00Z' })
-    const prompts = suggestedPrompts([older, report])
-    expect(prompts).toHaveLength(4)
-    expect(prompts[0]?.prompt).toBe('Summarize report in five bullet points.')
-    expect(prompts.every((prompt) => prompt.tone === 'documents')).toBe(true)
+    expect(suggestedPrompts([older, report]).map((prompt) => prompt.prompt)).toEqual([
+      'Summarize report in five bullet points.',
+      'What are the main topics in old-notes?',
+      'What are the main topics in report?',
+    ])
   })
 
-  it('names the table for tabular uploads', () => {
-    const prompts = suggestedPrompts([sales])
-    expect(prompts).toHaveLength(4)
-    expect(prompts[0]?.label).toBe('Describe sales')
+  it('asks only table questions about a table', () => {
+    expect(suggestedPrompts([sales]).map((prompt) => prompt.prompt)).toEqual([
+      'How many rows are in sales, and what columns does it have?',
+      'Show the first 5 rows of sales.',
+    ])
   })
 
-  it('mixes document and table prompts when both exist', () => {
-    const prompts = suggestedPrompts([report, sales])
-    expect(prompts).toHaveLength(4)
-    expect(prompts.map((prompt) => prompt.tone)).toContain('data')
-    expect(prompts.some((prompt) => prompt.prompt.includes('report') && prompt.prompt.includes('sales'))).toBe(true)
+  it('mixes one document and one table question, capped at three', () => {
+    expect(suggestedPrompts([report, sales]).map((prompt) => prompt.prompt)).toEqual([
+      'Summarize report in five bullet points.',
+      'How many rows are in sales, and what columns does it have?',
+      'Show the first 5 rows of sales.',
+    ])
   })
 
   it('treats a hybrid file as both a document and a table', () => {
-    const prompts = suggestedPrompts([document('budget.xlsx', { store: 'both' })])
-    expect(prompts.some((prompt) => prompt.prompt === 'Do the numbers in budget back up what its text says?')).toBe(true)
+    const prompts = suggestedPrompts([document('budget.xlsx', { store: 'both' })]).map((prompt) => prompt.prompt)
+    expect(prompts).toContain('Summarize budget in five bullet points.')
+    expect(prompts).toContain('How many rows are in budget, and what columns does it have?')
+  })
+
+  it('ignores files stored nowhere and never repeats a question', () => {
+    const duplicate = document('report.txt', { created_at: '2025-06-01T00:00:00Z' })
+    const unrouted = document('image.pdf', { store: 'none' })
+    const prompts = suggestedPrompts([report, duplicate, unrouted]).map((prompt) => prompt.prompt)
+    expect(new Set(prompts).size).toBe(prompts.length)
+    expect(prompts.some((prompt) => prompt.includes('image'))).toBe(false)
+  })
+
+  it('shortens a very long name in the label but keeps it whole in the question', () => {
+    const longName = `quarterly_operations_review_${'x'.repeat(120)}_final`
+    const [first] = suggestedPrompts([document(`${longName}.pdf`)])
+    expect(first?.prompt).toBe(`Summarize ${longName} in five bullet points.`)
+    expect(first?.label).toContain('…')
+    expect(first?.label.length).toBeLessThan(90)
+  })
+})
+
+describe('shortenMiddle', () => {
+  it('keeps short text and trims long text to the limit', () => {
+    expect(shortenMiddle('sales', 10)).toBe('sales')
+    const shortened = shortenMiddle('abcdefghijklmnopqrstuvwxyz', 10)
+    expect(shortened).toHaveLength(10)
+    expect(shortened.startsWith('abcde')).toBe(true)
+    expect(shortened.endsWith('wxyz')).toBe(true)
   })
 })
 

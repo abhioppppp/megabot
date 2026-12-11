@@ -1,58 +1,112 @@
-import { Database, FileSearch, MessageSquare, Wrench, type LucideIcon } from 'lucide-react'
+import { Upload } from 'lucide-react'
+import type { ReactNode } from 'react'
 
-import { suggestedPrompts, type PromptTone, type SuggestedPrompt } from '@/features/chat/suggestedPrompts'
+import { Button } from '@/components/kit/Button'
+import { suggestedPrompts, summarizeLibrary, type LibrarySummary, type SuggestedPrompt } from '@/features/chat/suggestedPrompts'
 import { useDocuments } from '@/features/documents/queries'
-import { GENWORX_MARK_URL } from '@/lib/brand'
-import { cn } from '@/lib/utils'
+import { useLayoutStore } from '@/stores/layoutStore'
 
-const TONE_ICON: Record<PromptTone, { icon: LucideIcon; className: string }> = {
-  chat: { icon: MessageSquare, className: 'text-route-chat' },
-  documents: { icon: FileSearch, className: 'text-route-documents' },
-  data: { icon: Database, className: 'text-route-data' },
-  tool: { icon: Wrench, className: 'text-route-tool' },
+function fileCount(count: number): string {
+  return count === 1 ? '1 file' : `${count} files`
 }
 
-function PromptCard({ suggestion, onPick }: { suggestion: SuggestedPrompt; onPick: (prompt: string) => void }) {
-  const { icon: Icon, className } = TONE_ICON[suggestion.tone]
+function pendingNote(pending: number): string {
+  return pending === 1 ? '1 more file is still processing.' : `${pending} more files are still processing.`
+}
+
+function Intro({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onPick(suggestion.prompt)}
-        className="glass group grid h-full w-full gap-1 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-violet-soft/50 hover:bg-tint/[0.06] focus-visible:outline-2"
-      >
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-          <Icon className={cn('size-4 shrink-0', className)} aria-hidden="true" />
-          <span className="truncate">{suggestion.label}</span>
-        </span>
-        <span className="line-clamp-2 text-xs text-muted-foreground">{suggestion.prompt}</span>
-      </button>
-    </li>
+    <div className="grid max-w-prose gap-1.5 px-4">
+      <h1 className="text-xl font-semibold text-foreground">{heading}</h1>
+      <div className="text-sm text-muted-foreground">{children}</div>
+    </div>
   )
 }
 
-export function WelcomeScreen({ onPick }: { onPick: (prompt: string) => void }) {
-  const { data: documents, isLoading } = useDocuments()
-  const suggestions = suggestedPrompts(documents ?? [])
+function ExampleQuestions({ suggestions, onPick }: { suggestions: SuggestedPrompt[]; onPick: (prompt: string) => void }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 py-6 text-center">
-      <div className="grid justify-items-center gap-3">
-        <img src={GENWORX_MARK_URL} alt="" width={64} height={64} className="size-16" />
-        <h1 className="font-heading text-2xl font-semibold text-foreground">
-          Ask <span className="aurora-text-gradient">anything</span>
-        </h1>
-        <p className="max-w-md text-sm text-muted-foreground">
-          GenWorxBot plans each answer: it reads your documents, queries your tables or calls a tool, and shows every
-          step in the trace panel.
+    <ul aria-label="Example questions" className="grid divide-y divide-border border-y border-border">
+      {suggestions.map((suggestion) => (
+        <li key={suggestion.prompt}>
+          <button
+            type="button"
+            title={suggestion.prompt === suggestion.label ? undefined : suggestion.prompt}
+            onClick={() => onPick(suggestion.prompt)}
+            className="w-full min-w-0 rounded-sm px-4 py-2.5 text-left text-sm break-words text-foreground transition-colors motion-fast hover:bg-accent hover:text-foreground focus-visible:outline-2"
+          >
+            {suggestion.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function EmptyLibrary() {
+  const openDocuments = useLayoutStore((state) => state.setDocumentsSheetOpen)
+  return (
+    <>
+      <Intro heading="Upload a document or table to start">
+        <p>
+          PDF, Word, PowerPoint, text and Markdown files become searchable documents. CSV and Excel files become tables you
+          can query. You can also ask a general question below.
         </p>
+      </Intro>
+      <div className="px-4">
+        <Button size="sm" onClick={() => openDocuments(true)}>
+          <Upload aria-hidden="true" />
+          Upload files
+        </Button>
       </div>
-      {!isLoading && (
-        <ul aria-label="Suggested questions" className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
-          {suggestions.map((suggestion) => (
-            <PromptCard key={suggestion.label} suggestion={suggestion} onPick={onPick} />
-          ))}
-        </ul>
-      )}
-    </div>
+    </>
+  )
+}
+
+function ProcessingLibrary({ pending }: { pending: number }) {
+  return (
+    <Intro heading={`${fileCount(pending)} still processing`}>
+      <p>Example questions appear here when they are ready. You can ask a general question in the meantime.</p>
+    </Intro>
+  )
+}
+
+function ReadyLibrary({ summary, suggestions, onPick }: { summary: LibrarySummary; suggestions: SuggestedPrompt[]; onPick: (prompt: string) => void }) {
+  return (
+    <>
+      <Intro heading={`Ask about your ${fileCount(summary.ready)}`}>
+        <p>
+          Pick an example or write your own question below.
+          {summary.pending > 0 ? ` ${pendingNote(summary.pending)}` : ''}
+        </p>
+      </Intro>
+      {suggestions.length > 0 && <ExampleQuestions suggestions={suggestions} onPick={onPick} />}
+    </>
+  )
+}
+
+function WelcomeContent({ onPick }: { onPick: (prompt: string) => void }) {
+  const { data: documents, isLoading, isError } = useDocuments()
+  if (isLoading) {
+    return null
+  }
+  if (isError || documents === undefined) {
+    return (
+      <Intro heading="Ask a question">
+        <p>Your files could not be loaded, so there are no examples. You can still ask a general question below.</p>
+      </Intro>
+    )
+  }
+  const summary = summarizeLibrary(documents)
+  if (summary.ready > 0) {
+    return <ReadyLibrary summary={summary} suggestions={suggestedPrompts(documents)} onPick={onPick} />
+  }
+  return summary.pending > 0 ? <ProcessingLibrary pending={summary.pending} /> : <EmptyLibrary />
+}
+
+export function WelcomeScreen({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <section aria-label="Start a chat" className="flex flex-1 flex-col justify-end gap-4">
+      <WelcomeContent onPick={onPick} />
+    </section>
   )
 }

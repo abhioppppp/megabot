@@ -111,7 +111,7 @@ export function GraphTab({ steps, runStatus }: { steps: TraceStep[]; runStatus: 
       </ul>
       <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-trace-border px-4 py-2 text-3xs text-muted-foreground">
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-green/70 bg-green/20" aria-hidden="true" />done</li>
-        <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-amber" aria-hidden="true" />running</li>
+        <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-primary" aria-hidden="true" />running</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-destructive" aria-hidden="true" />error</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-dashed border-tint/40" aria-hidden="true" />skipped</li>
         <li className="flex items-center gap-1"><span className="size-2 rounded-sm border border-trace-border opacity-60" aria-hidden="true" />not taken</li>

@@ -13,8 +13,8 @@ const THEME_CYCLE: Record<ThemePreference, ThemePreference> = {
 }
 
 const THEME_COLORS: Record<ResolvedTheme, string> = {
-  light: '#f6f7fb',
-  dark: '#0a0c12',
+  light: '#ffffff',
+  dark: '#1c1c1e',
 }
 
 interface ThemeState {

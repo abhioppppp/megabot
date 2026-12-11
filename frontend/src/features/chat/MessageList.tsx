@@ -33,7 +33,7 @@ const ANSWER_DELAY_MS = 150
 function UserBubble({ content }: { content: string }) {
   return (
     <div className="rise-in flex justify-end">
-      <div className="aurora-gradient max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-wrap text-white shadow-glow">
+      <div className="max-w-[85%] rounded-lg border border-border bg-surface px-3.5 py-2 text-sm whitespace-pre-wrap text-foreground">
         {content}
       </div>
     </div>
@@ -48,7 +48,7 @@ function TypingIndicator() {
         <span
           key={delay}
           aria-hidden="true"
-          className="typing-dot size-1.5 rounded-full bg-violet-soft"
+          className="typing-dot size-1.5 rounded-full bg-muted-foreground"
           style={{ animationDelay: `${delay}ms` }}
         />
       ))}
@@ -81,13 +81,13 @@ function AssistantTurn({ message, threadId, openSource, canRegenerate, onRegener
   const hasAnswer = message.content !== '' || message.streaming
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="rise-in">
         <PlanCard plan={plan} running={running} />
       </div>
       {hasAnswer && (
         <div
-          className="rise-in glass rounded-2xl rounded-tl-md px-4 py-3"
+          className="rise-in min-w-0"
           style={{ animationDelay: `${ANSWER_DELAY_MS}ms` }}
           aria-busy={message.streaming || undefined}
         >

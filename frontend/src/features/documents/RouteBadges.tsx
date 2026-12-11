@@ -8,14 +8,14 @@ import { cn } from '@/lib/utils'
 const TYPE_STYLES: Record<Exclude<DetectedType, 'unknown'>, string> = {
   structured: 'bg-route-data/15 text-route-data',
   unstructured: 'bg-route-documents/15 text-route-documents',
-  hybrid: 'bg-violet/15 text-violet-soft',
+  hybrid: 'bg-tint/[0.07] text-foreground',
 }
 
 function Pill({ className, children, title }: { className: string; children: ReactNode; title?: string }) {
   return (
     <span
       title={title}
-      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', className)}
+      className={cn('inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap', className)}
     >
       {children}
     </span>

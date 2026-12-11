@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { Badge, Facts, StepCardFrame } from '@/features/trace/cards/StepCardFrame'
 import { formatCount, formatDuration } from '@/features/trace/format'
 import type { TraceStep } from '@/features/trace/traceSteps'
@@ -29,8 +30,8 @@ export function LlmCallCard({ step }: { step: TraceStep }) {
       summary={
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="truncate font-medium">{shortModel(output.model)}</span>
-          <Badge className="border-violet-soft/40 bg-violet/10 text-violet-soft">{requests} req</Badge>
-          {output.fallback === true && <Badge className="border-amber/40 bg-amber/10 text-amber">fallback</Badge>}
+          <Badge className="border-border bg-muted text-muted-foreground">{requests} req</Badge>
+          {output.fallback === true && <Badge className="border-warning/40 bg-warning/10 text-warning"><TriangleAlert aria-hidden="true" />fallback</Badge>}
         </span>
       }
     >

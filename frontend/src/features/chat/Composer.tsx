@@ -67,7 +67,7 @@ export function Composer({ threadId, isStreaming, onSend, onStop }: ComposerProp
   return (
     <form onSubmit={handleSubmit} className="mx-auto grid w-full max-w-3xl gap-2">
       <QuotaHint />
-      <div className="glass-strong flex items-end gap-2 rounded-2xl p-2 pl-4 shadow-float focus-within:border-violet-soft/60">
+      <div className="glass-strong flex items-end gap-2 rounded-lg p-2 pl-4 focus-within:border-muted-foreground/70">
         <textarea
           ref={textareaRef}
           id={COMPOSER_INPUT_ID}

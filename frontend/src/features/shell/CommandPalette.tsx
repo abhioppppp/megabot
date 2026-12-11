@@ -135,7 +135,7 @@ function ModesGroup({ run, commands }: GroupProps) {
             iconClassName={option.tone}
             keywords={['mode', option.name, option.label, option.hint]}
             shortcut={MODE_SHORTCUTS[index]?.keys}
-            trailing={current ? <Check className="size-4 text-violet-soft" aria-label="Current mode" /> : null}
+            trailing={current ? <Check className="size-4 text-primary" aria-label="Current mode" /> : null}
             onRun={() => run(() => commands.setMode(option.value))}
           >
             {option.name}

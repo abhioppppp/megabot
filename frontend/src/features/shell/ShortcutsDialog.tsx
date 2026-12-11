@@ -9,7 +9,7 @@ function ShortcutSectionList({ section }: { section: ShortcutSection }) {
   const headingId = `shortcuts-${section.group.toLowerCase().replace(/\s+/g, '-')}`
   return (
     <section aria-labelledby={headingId} className="grid content-start gap-1">
-      <h3 id={headingId} className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+      <h3 id={headingId} className="text-2xs font-medium text-muted-foreground">
         {section.group}
       </h3>
       <dl className="grid gap-0.5">

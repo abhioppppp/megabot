@@ -1,9 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/space-grotesk";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "./styles/tokens.css";
 @import "./styles/motion.css";
 @import "./styles/surfaces.css";
@@ -28,10 +30,10 @@
     @apply font-heading;
   }
   ::selection {
-    background-color: rgba(124, 92, 255, 0.35);
+    background-color: color-mix(in oklab, var(--brand) 30%, transparent);
   }
   :focus-visible {
-    outline: 2px solid var(--aurora-violet-soft);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 }
@@ -76,7 +78,7 @@
     @apply mt-1;
   }
   .markdown a {
-    @apply text-violet-soft underline underline-offset-2;
+    @apply text-primary underline underline-offset-2;
   }
   .markdown blockquote {
     @apply border-l-2 border-border pl-3 text-muted-foreground;
@@ -89,10 +91,10 @@
   }
   .markdown ul > li::marker,
   .markdown ol > li::marker {
-    @apply text-violet-soft/80;
+    @apply text-primary/80;
   }
   .markdown a:hover {
-    @apply text-foreground decoration-violet-soft;
+    @apply text-foreground decoration-primary;
   }
   .markdown strong {
     @apply font-semibold text-foreground;
@@ -164,7 +166,7 @@
     margin-left: 0.15em;
     vertical-align: text-bottom;
     border-radius: 1px;
-    background: var(--aurora-violet-soft);
+    background: var(--primary);
     animation: live-blink 1s steps(1) infinite;
   }
 }

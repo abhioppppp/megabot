@@ -48,7 +48,7 @@ function UploadProgress({ entry }: { entry: UploadEntry }) {
       className="h-1.5 overflow-hidden rounded-full bg-tint/8"
     >
       <div
-        className={cn('h-full rounded-full bg-violet transition-[width] motion-base', entry.phase === 'waiting' && 'opacity-0')}
+        className={cn('h-full rounded-full bg-primary transition-[width] motion-base', entry.phase === 'waiting' && 'opacity-0')}
         style={{ width: `${percent}%` }}
       />
     </div>
@@ -163,7 +163,7 @@ export function UploadList({ onOpenDetails }: { onOpenDetails: (documentId: stri
   return (
     <section aria-label="Uploads" className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">Uploads</h2>
+        <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground">Uploads</h2>
         {settledCount > 0 && (
           <Button variant="ghost" size="xs" onClick={clearSettled}>
             Clear finished
