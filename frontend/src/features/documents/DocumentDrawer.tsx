@@ -35,7 +35,7 @@ const DECIDED_BY_LABELS: Record<string, string> = {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid gap-2">
-      <h3 className="text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{title}</h3>
+      <h3 className="font-sans text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   )
@@ -100,7 +100,7 @@ function StepIcon({ status }: { status: IngestionLogEntry['status'] }) {
     return <CheckCircle2 className="size-3.5 text-green" aria-label="ok" />
   }
   if (status === 'deferred') {
-    return <Clock className="size-3.5 text-amber" aria-label="deferred" />
+    return <Clock className="size-3.5 text-warning" aria-label="deferred" />
   }
   return <AlertCircle className="size-3.5 text-destructive" aria-label="failed" />
 }
@@ -125,7 +125,7 @@ function LogEntry({ entry }: { entry: IngestionLogEntry }) {
 
 function ProseSection({ details }: { details: DocumentDetails }) {
   return (
-    <Section title={`Text · ${details.chunk_count} chunks from ${details.parent_chunk_count} passages`}>
+    <Section title={`Text: ${details.chunk_count} chunks from ${details.parent_chunk_count} passages`}>
       <ChunkPreviewList documentId={details.document.id} total={details.chunk_count} />
     </Section>
   )
@@ -151,7 +151,7 @@ function PreviewTab({ details }: { details: DocumentDetails }) {
   return (
     <div className="grid gap-6">
       {(kind === 'table' || kind === 'hybrid') && (
-        <Section title={`Tables · ${details.tables.length}`}>
+        <Section title={`Tables (${details.tables.length})`}>
           {details.tables.map((table) => (
             <TablePreview key={table.table_name} table={table} />
           ))}

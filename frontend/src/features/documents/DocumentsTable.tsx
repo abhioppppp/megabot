@@ -43,7 +43,7 @@ function SortIcon({ active, direction }: { active: boolean; direction: DocumentS
     return <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-80" aria-hidden="true" />
   }
   const Icon = direction === 'asc' ? ArrowUp : ArrowDown
-  return <Icon className="size-3 text-violet-soft" aria-hidden="true" />
+  return <Icon className="size-3 text-foreground" aria-hidden="true" />
 }
 
 function SortHeader({ label, sortKey, sort, onSort, className }: SortHeaderProps) {
@@ -69,7 +69,7 @@ function SortHeader({ label, sortKey, sort, onSort, className }: SortHeaderProps
 function FileTypeChip({ filename }: { filename: string }) {
   const extension = fileExtension(filename)
   return (
-    <span className="rounded border border-tint/10 bg-tint/5 px-1.5 py-px font-mono text-2xs text-muted-foreground uppercase">
+    <span className="rounded-sm border border-tint/10 bg-tint/5 px-1.5 py-px font-mono text-2xs text-foreground uppercase">
       {extension === '' ? '?' : extension}
     </span>
   )
@@ -110,7 +110,7 @@ function Row({ document, selected, children, onToggle, onOpenDetails }: { docume
   return (
     <tr
       data-state={selected ? 'selected' : undefined}
-      className="border-b border-tint/6 transition-colors motion-fast last:border-0 hover:bg-tint/[0.03] data-[state=selected]:bg-violet/[0.08]"
+      className="border-b border-tint/6 transition-colors motion-fast last:border-0 hover:bg-tint/[0.03] data-[state=selected]:bg-accent"
     >
       <td className={cn(CELL, 'w-8 pr-0')}>
         <Checkbox
@@ -120,10 +120,10 @@ function Row({ document, selected, children, onToggle, onOpenDetails }: { docume
           aria-label={`Select ${document.filename}`}
         />
       </td>
-      <td className={cn(CELL, 'max-w-0 min-w-28 @lg:min-w-40')}>
+      <td className={cn(CELL, 'w-full max-w-0 min-w-28 @lg:min-w-40')}>
         <button
           type="button"
-          className="flex max-w-full items-baseline gap-1.5 text-left font-medium hover:text-violet-soft focus-visible:outline-2"
+          className="flex max-w-full items-baseline gap-1.5 text-left font-medium underline-offset-2 hover:underline focus-visible:outline-2"
           title={document.filename}
           onClick={() => onOpenDetails(document)}
         >

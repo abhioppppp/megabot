@@ -21,7 +21,7 @@ const STATE_LABEL: Record<PipelineStageState, string> = {
 
 const DOT_STYLE: Record<PipelineStageState, string> = {
   pending: 'border-border text-muted-foreground/70',
-  active: 'border-amber/60 bg-amber/15 text-amber',
+  active: 'border-primary/60 bg-primary/15 text-primary',
   done: 'border-green/50 bg-green/15 text-green',
   failed: 'border-destructive/60 bg-destructive/15 text-destructive',
   skipped: 'border-border bg-muted/40 text-muted-foreground',
@@ -29,7 +29,7 @@ const DOT_STYLE: Record<PipelineStageState, string> = {
 
 const LINE_STYLE: Record<PipelineStageState, string> = {
   pending: 'bg-border',
-  active: 'bg-amber/40',
+  active: 'bg-primary/40',
   done: 'bg-green/40',
   failed: 'bg-destructive/40',
   skipped: 'bg-border',

@@ -14,11 +14,7 @@ export function summarizeDocuments(documents: readonly Pick<DocumentItem, 'statu
   }
 }
 
-export function documentsButtonLabel(summary: SidebarDocumentsSummary | null): string {
-  if (summary === null) {
-    return 'Documents'
-  }
+export function documentsButtonDescription(summary: SidebarDocumentsSummary): string {
   const files = summary.total === 1 ? '1 file' : `${summary.total} files`
-  const progress = summary.inProgress > 0 ? `, ${summary.inProgress} processing` : ''
-  return `Documents, ${files}${progress}`
+  return summary.inProgress > 0 ? `${files}, ${summary.inProgress} processing` : files
 }

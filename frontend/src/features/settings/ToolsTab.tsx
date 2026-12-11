@@ -54,7 +54,7 @@ function ToolList({ tools }: { tools: string[] }) {
       {tools.map((tool) => (
         <li
           key={tool}
-          className="inline-flex items-center gap-1.5 rounded-full border border-route-tool/40 bg-route-tool/10 px-2.5 py-1 font-mono text-2xs text-route-tool"
+          className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-muted px-2 py-1 font-mono text-2xs text-foreground"
         >
           <Wrench className="size-3" aria-hidden="true" />
           {tool}
@@ -82,13 +82,13 @@ export function ToolsTab() {
   return (
     <div className="grid gap-5">
       <section aria-labelledby="tools-registered" className="grid gap-2">
-        <h2 id="tools-registered" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h2 id="tools-registered" className="text-xs font-medium text-muted-foreground">
           Tools the planner can call
         </h2>
         <ToolList tools={data.tools} />
       </section>
       <section aria-labelledby="tools-integrations" className="grid gap-2">
-        <h2 id="tools-integrations" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h2 id="tools-integrations" className="text-xs font-medium text-muted-foreground">
           Integrations
         </h2>
         <ul className="grid gap-3">

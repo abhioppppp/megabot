@@ -5,7 +5,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/AppShell'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { LoadingRegion, SkeletonText } from '@/components/kit/Skeleton'
-import { AuroraBackground } from '@/components/layout/AuroraBackground'
 import { Toaster } from '@/components/ui/sonner'
 import { useApplyTheme } from '@/hooks/useResolvedTheme'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -94,7 +93,6 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={250}>
-        <AuroraBackground />
         <ErrorBoundary variant="page">
           <BrowserRouter>
             <AppRoutes />

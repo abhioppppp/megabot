@@ -37,17 +37,32 @@ function renderWelcome(documents: DocumentItem[]) {
 }
 
 describe('WelcomeScreen', () => {
-  it('suggests four table questions and hands the picked one to the composer', () => {
+  it('counts the ready files and hands a picked example to the composer', () => {
     const onPick = renderWelcome([SALES])
-    const list = screen.getByRole('list', { name: 'Suggested questions' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ask about your 1 file')
+    const list = screen.getByRole('list', { name: 'Example questions' })
     const buttons = within(list).getAllByRole('button')
-    expect(buttons).toHaveLength(4)
-    fireEvent.click(screen.getByRole('button', { name: /Describe sales/ }))
-    expect(onPick).toHaveBeenCalledWith('What columns does sales have, and what does each one mean?')
+    expect(buttons.length).toBeGreaterThan(0)
+    expect(buttons.length).toBeLessThanOrEqual(3)
+    fireEvent.click(screen.getByRole('button', { name: 'How many rows are in sales, and what columns does it have?' }))
+    expect(onPick).toHaveBeenCalledWith('How many rows are in sales, and what columns does it have?')
   })
 
-  it('suggests general questions with nothing uploaded', () => {
+  it('mentions files that are still processing', () => {
+    renderWelcome([SALES, { ...SALES, id: 'notes', filename: 'notes.pdf', status: 'processing', store: 'none' }])
+    expect(screen.getByText(/1 more file is still processing/)).toBeTruthy()
+  })
+
+  it('asks for an upload and shows no examples with nothing uploaded', () => {
     renderWelcome([])
-    expect(screen.getByRole('button', { name: /Explain a concept/ })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Upload a document or table to start')
+    expect(screen.queryByRole('list', { name: 'Example questions' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Upload files' })).toBeTruthy()
+  })
+
+  it('waits for files to finish before suggesting questions', () => {
+    renderWelcome([{ ...SALES, status: 'queued' }])
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('1 file still processing')
+    expect(screen.queryByRole('list', { name: 'Example questions' })).toBeNull()
   })
 })

@@ -40,7 +40,7 @@ export function AccountTab() {
           ) : (
             <span
               aria-hidden="true"
-              className="aurora-gradient grid size-11 place-items-center rounded-full font-heading text-lg font-semibold text-white"
+              className="grid size-11 place-items-center rounded-full bg-primary font-heading text-lg font-semibold text-primary-foreground"
             >
               {initialOf(user)}
             </span>

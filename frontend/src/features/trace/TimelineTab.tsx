@@ -51,8 +51,15 @@ export function TimelineTab({ steps, citations, live }: TimelineTabProps) {
   const items = buildTimeline(steps, citations)
   const { containerRef, contentRef, handleScroll } = useStickToBottom<HTMLOListElement>()
   return (
-    <div ref={containerRef} onScroll={handleScroll} className="h-full overflow-y-auto px-3 py-3">
-      <ol ref={contentRef} role="log" aria-live={live ? 'polite' : 'off'} aria-label="Trace events" className="grid gap-1.5">
+    <div
+      ref={containerRef}
+      onScroll={handleScroll}
+      role="log"
+      aria-live={live ? 'polite' : 'off'}
+      aria-label="Trace events"
+      className="h-full overflow-y-auto"
+    >
+      <ol ref={contentRef} className="divide-y divide-trace-border border-b border-trace-border">
         {items.map((item) => (
           <TimelineEntry key={item.key} item={item} />
         ))}
