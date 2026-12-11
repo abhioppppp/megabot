@@ -19,7 +19,7 @@ interface SourceChipsProps {
   openSource: OpenSource
 }
 
-const CHIP = 'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs'
+const CHIP = 'inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs'
 
 function argumentsText(args: Record<string, unknown>): string {
   return Object.entries(args)

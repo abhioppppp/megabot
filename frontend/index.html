@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=genworx" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a0c12" />
+    <meta name="theme-color" content="#1c1c1e" />
     <meta name="description" content="GenWorxBot: chat with your documents and data, with a live reasoning trace." />
     <title>GenWorxBot</title>
     <script>
@@ -18,16 +18,16 @@
         root.classList.toggle('dark', !light)
         root.classList.toggle('light', light)
         root.style.colorScheme = light ? 'light' : 'dark'
-        if (light) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f6f7fb')
+        if (light) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#ffffff')
       })()
     </script>
     <style>
-      html, body { margin: 0; background: #0a0c12; color: #e7e9f2; }
+      html, body { margin: 0; background: #1c1c1e; color: #ededef; }
       .boot-screen { display: grid; min-height: 100dvh; place-content: center; justify-items: center; gap: 14px; font: 500 14px/1.4 system-ui, sans-serif; }
       .boot-mark { width: 56px; height: 56px; }
-      html.light, html.light body { background: #f6f7fb; color: #161a2b; }
-      html.light .boot-screen p { color: #555d75; }
-      .boot-screen p { margin: 0; color: #8b91a8; }
+      html.light, html.light body { background: #ffffff; color: #18181b; }
+      html.light .boot-screen p { color: #5e5f68; }
+      .boot-screen p { margin: 0; color: #a0a1aa; }
       @media (prefers-reduced-motion: no-preference) { .boot-mark { animation: boot-pulse 1.4s ease-in-out infinite; } }
       @keyframes boot-pulse { 50% { opacity: 0.55; } }
     </style>

@@ -44,7 +44,7 @@ function healthCalls(): number {
 describe('SystemStatus', () => {
   it('summarises the checks on the trigger and lists them in the popover', async () => {
     renderStatus()
-    const trigger = await screen.findByRole('button', { name: 'System status: 1 problem' })
+    const trigger = await screen.findByRole('button', { name: /^System status: 1 problem\./ })
     fireEvent.click(trigger)
     const rows = screen.getByRole('list', { name: 'System checks' }).querySelectorAll('li')
     expect(Array.from(rows, (row) => row.textContent)).toEqual([
@@ -58,7 +58,7 @@ describe('SystemStatus', () => {
 
   it('checks again on demand', async () => {
     renderStatus()
-    fireEvent.click(await screen.findByRole('button', { name: 'System status: 1 problem' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^System status: 1 problem\./ }))
     const before = healthCalls()
     fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
     await waitFor(() => expect(healthCalls()).toBe(before + 1))

@@ -65,7 +65,7 @@ function ScopeSelector({ disabled }: { disabled: boolean }) {
           className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-muted"
         >
           All documents
-          {selected.length === 0 && <Check className="size-4 text-violet-soft" />}
+          {selected.length === 0 && <Check className="size-4 text-primary" />}
         </button>
         <div className="my-1 h-px bg-border" />
         {available.length === 0 ? (

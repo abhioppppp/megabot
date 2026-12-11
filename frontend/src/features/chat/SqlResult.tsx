@@ -65,7 +65,7 @@ function ResultTable({ result }: { result: SqlResultExtra }) {
                   <button
                     type="button"
                     onClick={header.column.getToggleSortingHandler()}
-                    className="inline-flex items-center gap-1 hover:text-violet-soft"
+                    className="inline-flex items-center gap-1 hover:text-primary"
                   >
                     <table.FlexRender header={header} />
                     <SortIcon direction={header.column.getIsSorted()} />

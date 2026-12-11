@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { ROUTE_TONE_STYLES, type RouteTone } from '@/components/kit/styles'
 import { cn } from '@/lib/utils'
 
-const BADGE_BASE = 'inline-flex w-fit shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0'
+const BADGE_BASE = 'inline-flex w-fit shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0'
 
 interface RouteBadgeProps extends ComponentProps<'span'> {
   tone: RouteTone
@@ -24,11 +24,11 @@ export type StatusTone = 'success' | 'running' | 'pending' | 'warning' | 'error'
 
 const STATUS_STYLES: Record<StatusTone, string> = {
   success: 'border-green/40 bg-green/10 text-green',
-  running: 'border-amber/40 bg-amber/10 text-amber',
+  running: 'border-primary/40 bg-primary/10 text-primary',
   pending: 'border-border bg-muted/40 text-muted-foreground',
-  warning: 'border-amber/40 bg-amber/10 text-amber',
+  warning: 'border-warning/40 bg-warning/10 text-warning',
   error: 'border-destructive/40 bg-destructive/10 text-destructive',
-  info: 'border-teal/40 bg-teal/10 text-teal',
+  info: 'border-border bg-muted text-muted-foreground',
   neutral: 'border-border bg-muted/40 text-muted-foreground',
 }
 

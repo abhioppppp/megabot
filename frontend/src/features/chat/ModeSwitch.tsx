@@ -37,7 +37,7 @@ export function ModeSwitch({ disabled }: { disabled: boolean }) {
       role="radiogroup"
       aria-label="Answer mode"
       onKeyDown={handleKeyDown}
-      className="glass inline-flex rounded-xl p-0.5"
+      className="glass inline-flex rounded-md p-0.5"
     >
       {MODE_OPTIONS.map((option, index) => {
         const Icon = option.icon
@@ -56,8 +56,8 @@ export function ModeSwitch({ disabled }: { disabled: boolean }) {
             disabled={disabled}
             onClick={() => setMode(option.value)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
-              selected ? 'bg-tint/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
+              'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+              selected ? 'bg-tint/10 text-foreground' : 'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
             )}
           >
             <Icon className={cn('size-3.5', selected && option.tone)} aria-hidden="true" />

@@ -1,17 +1,20 @@
 import type { DocumentItem } from '@/features/documents/documentsApi'
 
-export type LibraryKind = 'empty' | 'documents' | 'tables' | 'both'
-
-export type PromptTone = 'chat' | 'documents' | 'data' | 'tool'
-
 export interface SuggestedPrompt {
   label: string
   prompt: string
-  tone: PromptTone
+}
+
+export interface LibrarySummary {
+  ready: number
+  pending: number
 }
 
 const PROSE_STORES: ReadonlySet<string> = new Set(['vector', 'both'])
 const TABLE_STORES: ReadonlySet<string> = new Set(['sql', 'both'])
+const PENDING_STATUSES: ReadonlySet<string> = new Set(['uploaded', 'queued', 'processing'])
+const MAX_SUGGESTIONS = 3
+export const MAX_LABEL_NAME_LENGTH = 48
 
 function readyNewestFirst(documents: readonly DocumentItem[]): DocumentItem[] {
   return documents
@@ -24,71 +27,73 @@ export function displayName(filename: string): string {
   return dot > 0 ? filename.slice(0, dot) : filename
 }
 
-function newestName(documents: readonly DocumentItem[], stores: ReadonlySet<string>): string | null {
-  const match = documents.find((document) => stores.has(document.store))
-  return match === undefined ? null : displayName(match.filename)
-}
-
-export function libraryKind(documents: readonly DocumentItem[]): LibraryKind {
-  const ready = readyNewestFirst(documents)
-  const hasProse = ready.some((document) => PROSE_STORES.has(document.store))
-  const hasTable = ready.some((document) => TABLE_STORES.has(document.store))
-  if (hasProse && hasTable) {
-    return 'both'
+export function shortenMiddle(text: string, maxLength: number = MAX_LABEL_NAME_LENGTH): string {
+  if (text.length <= maxLength) {
+    return text
   }
-  if (hasProse) {
-    return 'documents'
+  const kept = maxLength - 1
+  const head = Math.ceil(kept / 2)
+  const tail = kept - head
+  return `${text.slice(0, head)}…${text.slice(text.length - tail)}`
+}
+
+function uniqueNames(documents: readonly DocumentItem[], stores: ReadonlySet<string>): string[] {
+  const names = documents.filter((document) => stores.has(document.store)).map((document) => displayName(document.filename))
+  return [...new Set(names)]
+}
+
+export function summarizeLibrary(documents: readonly DocumentItem[]): LibrarySummary {
+  return {
+    ready: documents.filter((document) => document.status === 'ready').length,
+    pending: documents.filter((document) => PENDING_STATUSES.has(document.status)).length,
   }
-  return hasTable ? 'tables' : 'empty'
 }
 
-const GENERAL_PROMPTS: readonly SuggestedPrompt[] = [
-  { label: 'Explain a concept', prompt: 'Explain how retrieval-augmented generation works, in plain words.', tone: 'chat' },
-  { label: 'Draft an email', prompt: 'Draft a short, friendly email asking a colleague to review my report by Friday.', tone: 'chat' },
-  { label: 'Make a plan', prompt: 'Give me a five-step plan to learn SQL in a week.', tone: 'chat' },
-  { label: 'Calculate', prompt: 'What is 18% of 2,450, and how did you work it out?', tone: 'tool' },
-]
-
-function documentPrompts(name: string): SuggestedPrompt[] {
-  return [
-    { label: `Summarize ${name}`, prompt: `Summarize ${name} in five bullet points.`, tone: 'documents' },
-    { label: 'Find key facts', prompt: `What are the most important numbers and dates in ${name}?`, tone: 'documents' },
-    { label: 'Ask about risks', prompt: `What does ${name} say about risks or open questions?`, tone: 'documents' },
-    { label: 'Explain simply', prompt: `Explain the main idea of ${name} as if I were new to the topic.`, tone: 'documents' },
-  ]
+function suggestion(template: (name: string) => string, name: string): SuggestedPrompt {
+  return { label: template(shortenMiddle(name)), prompt: template(name) }
 }
 
-function tablePrompts(name: string): SuggestedPrompt[] {
-  return [
-    { label: `Describe ${name}`, prompt: `What columns does ${name} have, and what does each one mean?`, tone: 'data' },
-    { label: 'Top rows', prompt: `Show the top 5 rows of ${name} by its largest numeric column.`, tone: 'data' },
-    { label: 'Totals by group', prompt: `Give me totals grouped by the main category in ${name}.`, tone: 'data' },
-    { label: 'Chart a trend', prompt: `Chart how the values in ${name} change over time.`, tone: 'tool' },
-  ]
-}
+const summarize = (name: string): string => `Summarize ${name} in five bullet points.`
+const mainTopics = (name: string): string => `What are the main topics in ${name}?`
+const describeTable = (name: string): string => `How many rows are in ${name}, and what columns does it have?`
+const firstRows = (name: string): string => `Show the first 5 rows of ${name}.`
 
-function combinedPrompts(documentName: string, tableName: string): SuggestedPrompt[] {
-  const [summarize, keyFacts] = documentPrompts(documentName)
-  const [describe] = tablePrompts(tableName)
-  const compare: SuggestedPrompt =
-    documentName === tableName
-      ? { label: 'Text and numbers', prompt: `Do the numbers in ${tableName} back up what its text says?`, tone: 'documents' }
-      : { label: 'Compare sources', prompt: `Compare what ${documentName} says with the numbers in ${tableName}.`, tone: 'documents' }
-  return [summarize, describe, compare, keyFacts].filter((prompt): prompt is SuggestedPrompt => prompt !== undefined)
+function candidateSuggestions(proseNames: readonly string[], tableNames: readonly string[]): SuggestedPrompt[] {
+  const [newestProse, secondProse] = proseNames
+  const [newestTable, secondTable] = tableNames
+  const candidates: SuggestedPrompt[] = []
+  if (newestProse !== undefined) {
+    candidates.push(suggestion(summarize, newestProse))
+  }
+  if (newestTable !== undefined) {
+    candidates.push(suggestion(describeTable, newestTable))
+  }
+  if (secondProse !== undefined) {
+    candidates.push(suggestion(mainTopics, secondProse))
+  }
+  if (secondTable !== undefined) {
+    candidates.push(suggestion(describeTable, secondTable))
+  }
+  if (newestTable !== undefined) {
+    candidates.push(suggestion(firstRows, newestTable))
+  }
+  if (newestProse !== undefined) {
+    candidates.push(suggestion(mainTopics, newestProse))
+  }
+  return candidates
 }
 
 export function suggestedPrompts(documents: readonly DocumentItem[]): SuggestedPrompt[] {
   const ready = readyNewestFirst(documents)
-  const documentName = newestName(ready, PROSE_STORES)
-  const tableName = newestName(ready, TABLE_STORES)
-  if (documentName !== null && tableName !== null) {
-    return combinedPrompts(documentName, tableName)
-  }
-  if (documentName !== null) {
-    return documentPrompts(documentName)
-  }
-  if (tableName !== null) {
-    return tablePrompts(tableName)
-  }
-  return [...GENERAL_PROMPTS]
+  const candidates = candidateSuggestions(uniqueNames(ready, PROSE_STORES), uniqueNames(ready, TABLE_STORES))
+  const seen = new Set<string>()
+  return candidates
+    .filter((candidate) => {
+      if (seen.has(candidate.prompt)) {
+        return false
+      }
+      seen.add(candidate.prompt)
+      return true
+    })
+    .slice(0, MAX_SUGGESTIONS)
 }

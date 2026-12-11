@@ -98,7 +98,7 @@ export function BulkBar({ count, onDelete, onClear }: BulkBarProps) {
     <div
       role="region"
       aria-label="Selected documents"
-      className="rise-in flex items-center gap-2 rounded-xl border border-violet-soft/30 bg-violet/10 px-3 py-1.5 text-sm"
+      className="rise-in flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm"
     >
       <span className="font-medium" aria-live="polite">
         {count} selected

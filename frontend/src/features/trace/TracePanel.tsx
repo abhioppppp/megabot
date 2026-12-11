@@ -23,11 +23,11 @@ const TABS: readonly { id: TraceTab; label: string }[] = [
 ]
 
 const STATUS_DOT: Record<RunStatus, string> = {
-  running: 'bg-amber live-blink',
+  running: 'bg-primary live-blink',
   done: 'bg-green',
   error: 'bg-destructive',
   cancelled: 'bg-muted-foreground',
-  incomplete: 'bg-amber',
+  incomplete: 'bg-warning',
 }
 
 const STATUS_LABEL: Record<RunStatus, string> = {
@@ -43,7 +43,7 @@ const NO_CITATIONS: never[] = []
 function EmptyTrace() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center text-xs text-muted-foreground">
-      <Activity className="size-6 text-violet-soft" aria-hidden="true" />
+      <Activity className="size-5" aria-hidden="true" />
       <p>Ask a question to watch the planner, agents and model calls here as they run, or press View trace on an earlier answer.</p>
     </div>
   )
@@ -80,7 +80,7 @@ function TabList({ tab, onChange, idPrefix }: { tab: TraceTab; onChange: (tab: T
             onClick={() => onChange(item.id)}
             className={cn(
               '-mb-px border-b-2 px-2.5 py-2 text-xs tracking-wide transition-colors',
-              selected ? 'border-violet-soft text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+              selected ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
             {item.label}
@@ -104,8 +104,8 @@ export function TracePanel({ onClose }: { onClose: () => void }) {
   return (
     <section aria-label="Reasoning trace" className="flex h-full min-h-0 flex-col bg-trace font-mono text-sm">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-trace-border px-4">
-        <h2 className="min-w-0 truncate text-xs font-semibold tracking-[0.18em] text-muted-foreground">
-          TRACE{run !== undefined && <span className="text-foreground"> / RUN {shortRunId(run.runId)}</span>}
+        <h2 className="min-w-0 truncate font-sans text-sm font-semibold text-foreground">
+          Trace{run !== undefined && <span className="font-mono text-xs font-normal text-muted-foreground"> run {shortRunId(run.runId)}</span>}
         </h2>
         {run !== undefined && (
           <>
@@ -116,11 +116,11 @@ export function TracePanel({ onClose }: { onClose: () => void }) {
             <span className="text-2xs whitespace-nowrap text-foreground tabular-nums">{formatDuration(runDurationMs(steps))}</span>
             <span
               className={cn(
-                'rounded border px-1.5 py-px text-3xs tracking-wider',
-                live ? 'border-amber/50 text-amber' : 'border-trace-border text-muted-foreground',
+                'rounded-sm border px-1.5 py-px text-3xs',
+                live ? 'border-primary/50 text-primary' : 'border-trace-border text-muted-foreground',
               )}
             >
-              {live ? 'LIVE' : 'HISTORY'}
+              {live ? 'Live' : 'History'}
             </span>
           </>
         )}

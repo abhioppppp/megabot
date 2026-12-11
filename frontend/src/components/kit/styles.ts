@@ -4,28 +4,30 @@ import { cn } from '@/lib/utils'
 
 export type RouteTone = 'documents' | 'data' | 'tool' | 'chat' | 'planner' | 'synthesis' | 'hybrid' | 'refused'
 
+const NEUTRAL_TONE = 'border-border bg-muted text-foreground'
+
 export const ROUTE_TONE_STYLES: Record<RouteTone, string> = {
-  documents: 'border-route-documents/40 bg-route-documents/10 text-route-documents',
-  data: 'border-route-data/40 bg-route-data/10 text-route-data',
-  tool: 'border-route-tool/40 bg-route-tool/10 text-route-tool',
-  chat: 'border-route-chat/40 bg-route-chat/10 text-route-chat',
-  planner: 'border-route-planner/40 bg-route-planner/10 text-route-planner',
-  synthesis: 'border-route-synthesis/30 bg-route-synthesis/10 text-route-synthesis',
-  hybrid: 'border-violet-soft/40 bg-gradient-to-r from-route-documents/15 via-violet/15 to-route-data/15 text-violet-soft',
+  documents: NEUTRAL_TONE,
+  data: NEUTRAL_TONE,
+  tool: NEUTRAL_TONE,
+  chat: NEUTRAL_TONE,
+  planner: NEUTRAL_TONE,
+  synthesis: NEUTRAL_TONE,
+  hybrid: NEUTRAL_TONE,
   refused: 'border-destructive/40 bg-destructive/10 text-destructive',
 }
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] motion-fast outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,box-shadow] motion-fast outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        primary: 'aurora-gradient border-0 text-white shadow-glow-sm hover:opacity-90',
-        secondary: 'glass text-foreground hover:bg-glass-strong hover:border-tint/20',
+        primary: 'border border-transparent bg-primary text-primary-foreground hover:bg-primary/90 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100',
+        secondary: 'border border-border bg-background text-foreground hover:bg-accent',
         outline: 'border border-input bg-transparent text-foreground hover:bg-accent',
         ghost: 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
-        danger: 'border border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25',
-        link: 'h-auto px-0 text-violet-soft underline-offset-4 hover:underline',
+        danger: 'border border-destructive/40 bg-destructive/8 text-destructive hover:bg-destructive/12',
+        link: 'h-auto px-0 text-primary underline-offset-4 hover:underline',
       },
       size: {
         xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",

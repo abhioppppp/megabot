@@ -8,11 +8,11 @@ import { TONE_TEXT } from '@/features/trace/tones'
 import { cn } from '@/lib/utils'
 
 const STATUS_ICON: Record<StepStatus, ReactNode> = {
-  running: <Loader2 className="size-3.5 animate-spin text-amber" aria-hidden="true" />,
+  running: <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />,
   done: <CheckCircle2 className="size-3.5 text-green" aria-hidden="true" />,
   error: <AlertCircle className="size-3.5 text-destructive" aria-hidden="true" />,
   skipped: <CircleSlash className="size-3.5 text-muted-foreground" aria-hidden="true" />,
-  incomplete: <CircleDashed className="size-3.5 text-amber" aria-hidden="true" />,
+  incomplete: <CircleDashed className="size-3.5 text-warning" aria-hidden="true" />,
 }
 
 const STATUS_TEXT: Record<StepStatus, string> = {
@@ -39,8 +39,8 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
   const bodyId = useId()
   const expandable = children !== undefined && children !== null && children !== false
   return (
-    <li className="trace-fade-in rounded-lg border border-trace-border bg-tint/[0.02]">
-      <div className="flex items-start gap-2 px-3 py-2">
+    <li className="trace-fade-in">
+      <div className="flex items-start gap-2 px-4 py-2.5">
         <span className="mt-0.5 w-[4.6rem] shrink-0 text-2xs text-muted-foreground tabular-nums">{formatClock(at)}</span>
         <span className="mt-0.5 shrink-0" title={STATUS_TEXT[status]}>
           {STATUS_ICON[status]}
@@ -69,7 +69,7 @@ export function StepCardFrame({ title, tone, status, at, durationMs, summary, ch
         )}
       </div>
       {expandable && expanded && (
-        <div id={bodyId} className="border-t border-trace-border px-3 py-2 text-2xs">
+        <div id={bodyId} className="border-t border-trace-border bg-well px-4 py-2.5 text-2xs">
           {children}
         </div>
       )}
