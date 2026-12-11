@@ -10,11 +10,11 @@ interface PlanCardProps {
   running: boolean
 }
 
-const CAPTION_CLASS = 'text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase'
+const CAPTION_CLASS = 'text-xs text-muted-foreground'
 
 function PartChip({ part }: { part: PlanPart }) {
   return (
-    <span className={cn('rounded-full border px-2 py-0.5 text-2xs', TONE_CHIP[PART_TONE[part]])}>{PART_LABEL[part]}</span>
+    <span className={cn('rounded-sm border px-1.5 py-px text-2xs', TONE_CHIP[PART_TONE[part]])}>{PART_LABEL[part]}</span>
   )
 }
 
@@ -24,7 +24,7 @@ function DroppedRow({ dropped }: { dropped: DroppedPart }) {
       aria-label={`${PART_LABEL[dropped.part]} dropped: ${dropped.reason}`}
       className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground"
     >
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-tint/15 px-2 py-0.5 text-2xs line-through decoration-white/30">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-dashed border-border px-1.5 py-px text-2xs line-through decoration-muted-foreground">
         <Ban className="size-3" aria-hidden="true" />
         {PART_LABEL[dropped.part]}
       </span>
@@ -39,13 +39,12 @@ function PlanSkeleton() {
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Route className="size-3.5 text-violet-soft" aria-hidden="true" />
+        <Route className="size-3.5" aria-hidden="true" />
         Planning how to answer…
       </div>
       <div className="flex items-center gap-1.5">
-        <SkeletonBlock className="h-4 w-16 rounded-full" />
-        <SkeletonBlock className="h-4 w-20 rounded-full" />
-        <SkeletonBlock className="h-3 w-40 rounded-full" />
+        <SkeletonBlock className="h-4 w-16 rounded-sm" />
+        <SkeletonBlock className="h-3 w-48 rounded-sm" />
       </div>
     </div>
   )
@@ -55,28 +54,28 @@ function PlanSummary({ plan }: { plan: PlanView }) {
   const combines = plan.parts.length > 1
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className={cn(CAPTION_CLASS, 'mr-0.5')}>Plan</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={CAPTION_CLASS}>Plan</span>
         <span
           data-testid="route-pill"
-          className={cn('rounded-full border px-2 py-0.5 text-2xs font-semibold', ROUTE_STYLE[plan.route])}
+          className={cn('rounded-sm border px-1.5 py-px text-2xs font-medium', ROUTE_STYLE[plan.route])}
         >
           {ROUTE_LABEL[plan.route]}
         </span>
         {combines && (
           <>
-            <span className="ml-1 text-2xs text-muted-foreground">Combines</span>
+            <span className="text-xs text-muted-foreground">combining</span>
             {plan.parts.map((part) => (
               <PartChip key={part} part={part} />
             ))}
           </>
         )}
+        {plan.reason !== '' && (
+          <p className="min-w-0 flex-1 basis-48 truncate text-xs text-muted-foreground" title={plan.reason}>
+            {plan.reason}
+          </p>
+        )}
       </div>
-      {plan.reason !== '' && (
-        <p className="line-clamp-2 text-xs text-muted-foreground" title={plan.reason}>
-          {plan.reason}
-        </p>
-      )}
       {plan.dropped.length > 0 && (
         <ul aria-label="Dropped parts" className="grid gap-1">
           {plan.dropped.map((dropped) => (
@@ -96,7 +95,7 @@ export function PlanCard({ plan, running }: PlanCardProps) {
     <section
       aria-label="Plan"
       aria-busy={running}
-      className="glass grid min-h-[3.25rem] gap-2 overflow-hidden rounded-xl px-3.5 py-2.5"
+      className="grid min-h-6 gap-1.5"
     >
       {plan === null ? <PlanSkeleton /> : <PlanSummary plan={plan} />}
       {running && <div className="shimmer-track h-0.5 rounded-full" role="presentation" />}

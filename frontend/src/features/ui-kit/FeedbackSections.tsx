@@ -117,7 +117,7 @@ export function MotionSection() {
       </div>
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
         <span className="shimmer-track h-1.5 w-40 rounded-full" aria-hidden="true" />
-        <span className="relative inline-flex size-3 rounded-full bg-amber text-amber">
+        <span className="relative inline-flex size-3 rounded-full bg-primary text-primary">
           <span className="pulse-ring" />
         </span>
         looping animations stop under reduced motion

@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { Badge, Facts, StepCardFrame } from '@/features/trace/cards/StepCardFrame'
@@ -24,7 +25,7 @@ function ValidationBadge({ validated }: { validated: TraceStep | null }) {
     return <Badge className="border-tint/15 text-muted-foreground">not validated</Badge>
   }
   if (validated.status === 'running') {
-    return <Badge className="border-amber/40 bg-amber/10 text-amber">validating</Badge>
+    return <Badge className="border-primary/40 bg-primary/10 text-primary">validating</Badge>
   }
   if (validated.status === 'done') {
     return <Badge className="border-green/40 bg-green/10 text-green">valid SELECT</Badge>
@@ -57,7 +58,7 @@ export function SqlCard(props: SqlCardProps) {
         <span className="flex flex-wrap items-center gap-1.5">
           <ValidationBadge validated={validated} />
           {typeof rows === 'number' && <span>{rows} {rows === 1 ? 'row' : 'rows'}</span>}
-          {repairs.length > 0 && <span className="text-amber">{repairs.length} repair{repairs.length === 1 ? '' : 's'}</span>}
+          {repairs.length > 0 && <span className="inline-flex items-center gap-1 text-warning"><TriangleAlert className="size-3" aria-hidden="true" />{repairs.length} repair{repairs.length === 1 ? '' : 's'}</span>}
         </span>
       }
     >

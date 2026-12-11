@@ -28,15 +28,15 @@ export function AppearanceSection() {
         <p id={headingId} className="text-sm font-medium">Theme</p>
         <p className="text-xs text-muted-foreground">System follows your device's light or dark setting.</p>
       </div>
-      <div role="radiogroup" aria-labelledby={headingId} className="inline-flex gap-1 rounded-xl border border-glass-border p-1">
+      <div role="radiogroup" aria-labelledby={headingId} className="inline-flex gap-0.5 rounded-md border border-glass-border p-0.5">
         {THEME_OPTIONS.map(({ value, label, icon: Icon }) => {
           const selected = value === preference
           return (
             <label
               key={value}
               className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring',
-                selected ? 'bg-tint/10 text-foreground shadow-sm' : 'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring',
+                selected ? 'bg-tint/10 text-foreground' : 'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
               )}
             >
               <input

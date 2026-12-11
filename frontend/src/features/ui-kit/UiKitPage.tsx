@@ -23,7 +23,7 @@ export function UiKitPage() {
       <div className="relative z-10 h-full overflow-y-auto">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-8">
           <header className="grid gap-2">
-            <h1 className="aurora-text-gradient text-2xl font-semibold">GenWorxBot UI kit</h1>
+            <h1 className="text-2xl font-semibold">GenWorxBot UI kit</h1>
             <p className="text-sm text-muted-foreground">Every shared component in every state. This page is not linked from the app.</p>
             <nav aria-label="Sections" className="flex flex-wrap gap-1.5">
               {SECTIONS.map(([id, label]) => (

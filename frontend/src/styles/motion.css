@@ -1,18 +1,3 @@
-@keyframes aurora-drift-violet {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    50% { transform: translate3d(12vw, 8vh, 0) scale(1.15); }
-}
-
-@keyframes aurora-drift-teal {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
-    50% { transform: translate3d(-10vw, -12vh, 0) scale(0.9); }
-}
-
-@keyframes aurora-drift-pink {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(0.95); }
-    50% { transform: translate3d(-8vw, 10vh, 0) scale(1.1); }
-}
-
 @keyframes rise-in {
     from { opacity: 0; transform: translate3d(0, 14px, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -60,7 +45,7 @@
     position: absolute;
     inset: 0;
     width: 40%;
-    background: linear-gradient(90deg, transparent, rgba(166, 144, 255, 0.7), rgba(236, 72, 153, 0.6), transparent);
+    background: var(--brand);
     animation: shimmer-slide 1.4s var(--motion-ease) infinite;
   }
   .skeleton-shimmer {
@@ -73,7 +58,7 @@
     position: absolute;
     inset: 0;
     width: 50%;
-    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--tint) 7%, transparent), transparent);
+    background: color-mix(in oklab, var(--tint) 5%, transparent);
     animation: shimmer-slide 1.6s var(--motion-ease) infinite;
   }
   .pulse-ring {
@@ -101,7 +86,6 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .aurora-orb,
   .shimmer-track::after,
   .skeleton-shimmer::after,
   .pulse-ring,

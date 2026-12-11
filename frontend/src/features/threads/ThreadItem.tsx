@@ -71,7 +71,7 @@ function RenameField({ initialTitle, onSubmit, onCancel }: RenameFieldProps) {
       maxLength={MAX_THREAD_TITLE_LENGTH}
       aria-label="Chat title"
       autoFocus
-      className="h-9 w-full rounded-lg border border-violet-soft/60 bg-tint/[0.04] px-2.5 text-sm text-foreground ring-3 ring-violet-soft/20 outline-none"
+      className="h-9 w-full rounded-md border border-ring bg-background px-2.5 text-sm text-foreground outline-none"
     />
   )
 }
@@ -183,7 +183,7 @@ export function ThreadItem({ thread, isBusy, onNavigate, onRename, onTogglePin, 
         }
       >
         <Icon
-          className={cn('size-4 shrink-0', thread.pinned_at === null ? 'text-muted-foreground' : 'text-violet-soft')}
+          className={cn('size-4 shrink-0', thread.pinned_at === null ? 'text-muted-foreground' : 'text-primary')}
           aria-hidden="true"
         />
         <span className="min-w-0 truncate">{thread.title}</span>

@@ -11,7 +11,7 @@ export function StateGrid({ rows }: StateGridProps) {
     <div className="overflow-x-auto">
       <table className="w-full border-separate border-spacing-y-2 text-left">
         <thead>
-          <tr className="text-2xs tracking-wide text-muted-foreground uppercase">
+          <tr className="text-2xs text-muted-foreground">
             <th scope="col" className="pr-4 font-medium">Variant</th>
             {ALL_STATES.map((state) => (
               <th key={state} scope="col" className="px-2 font-medium">

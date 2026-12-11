@@ -30,8 +30,8 @@ function useNow(): number {
 
 function StatTile({ label, value, hint, alert = false }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Surface padding="sm" className="grid gap-1">
-      <dt className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
+    <Surface padding="sm" className="grid content-start gap-1">
+      <dt className="text-2xs font-medium text-muted-foreground">{label}</dt>
       <dd className={cn('font-heading text-2xl font-semibold tabular-nums', alert ? 'text-destructive' : 'text-foreground')}>
         {value}
       </dd>
@@ -77,7 +77,7 @@ function QuotaOverview({ quota }: { quota: QuotaResponse }) {
           className="h-2.5 overflow-hidden rounded-full bg-tint/10"
         >
           <div
-            className={cn('h-full rounded-full transition-[width] motion-slow', level !== null ? 'bg-destructive' : 'aurora-gradient')}
+            className={cn('h-full rounded-full transition-[width] motion-slow', level !== null ? 'bg-destructive' : 'bg-brand')}
             style={{ width: `${usedPercent(quota)}%` }}
           />
         </div>
@@ -92,14 +92,14 @@ function QuotaOverview({ quota }: { quota: QuotaResponse }) {
 function SavingTips() {
   return (
     <section aria-labelledby="quota-tips" className="grid gap-2">
-      <h2 id="quota-tips" className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      <h2 id="quota-tips" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Lightbulb className="size-3.5" aria-hidden="true" />
         How to make it last
       </h2>
       <ul className="grid gap-1.5 text-xs text-muted-foreground">
         {SAVING_TIPS.map((tip) => (
           <li key={tip} className="flex gap-2">
-            <span className="mt-1.5 size-1 shrink-0 rounded-full bg-violet-soft" aria-hidden="true" />
+            <span className="mt-1.5 size-1 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />
             {tip}
           </li>
         ))}

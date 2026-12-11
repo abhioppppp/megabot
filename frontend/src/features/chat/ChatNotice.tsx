@@ -61,7 +61,7 @@ export function ChatNotice({ error, mode, failedRoute, onRetry, onDismiss, onSwi
       role="alert"
       className={cn(
         'rise-in flex gap-3 rounded-xl border px-4 py-3 text-sm',
-        quota ? 'border-amber/40 bg-amber/10 text-amber' : 'border-destructive/30 bg-destructive/5 text-destructive',
+        quota ? 'border-warning/40 bg-warning/10 text-warning' : 'border-destructive/30 bg-destructive/5 text-destructive',
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

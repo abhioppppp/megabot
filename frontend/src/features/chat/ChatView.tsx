@@ -16,7 +16,7 @@ import { SourceDrawer } from '@/features/chat/SourceDrawer'
 import { findLastQuestion, useRegenerate, useSendMessage } from '@/features/chat/useSendMessage'
 import { WelcomeScreen } from '@/features/chat/WelcomeScreen'
 import { readPlan, type PlanRoute } from '@/features/trace/planView'
-import { useRunSteps } from '@/features/trace/useRunTrace'
+import { hideDockedTracePanel, useRunSteps } from '@/features/trace/useRunTrace'
 import { useStickToBottom } from '@/hooks/useStickToBottom'
 import { focusComposerSoon } from '@/lib/domIds'
 import { useChatOptionsStore } from '@/stores/chatOptionsStore'
@@ -27,7 +27,7 @@ function MissingThread() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
       <p>This chat could not be loaded. It may have been deleted.</p>
-      <Link to="/" className="text-violet-soft underline underline-offset-2">
+      <Link to="/" className="text-primary underline underline-offset-2">
         Start a new chat
       </Link>
     </div>
@@ -229,6 +229,12 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
 
   const showWelcome = messages.length === 0 && !messagesQuery.isLoading && !messagesQuery.isError
 
+  useEffect(() => {
+    if (showWelcome) {
+      hideDockedTracePanel()
+    }
+  }, [showWelcome])
+
   return (
     <div className="flex h-full flex-col">
       <div className="relative min-h-0 flex-1">
@@ -268,7 +274,7 @@ export function ChatView({ threadId }: { threadId: string | undefined }) {
           {announcement}
         </div>
       </div>
-      <div className="px-6 pt-2 pb-5">
+      <div className="mx-auto w-full max-w-3xl px-6 pt-2 pb-5">
         <Composer threadId={threadId} isStreaming={isStreaming} onSend={handleSend} onStop={stream.stop} />
       </div>
       <SourceDrawer citation={openCitation} onClose={() => setOpenCitation(null)} />

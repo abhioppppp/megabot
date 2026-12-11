@@ -70,9 +70,9 @@ export function SystemStatus() {
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`System status: ${summary}`}
         className="flex w-fit items-center gap-3 rounded-md px-1 py-0.5 text-xs text-muted-foreground transition-colors motion-fast hover:bg-tint/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
       >
+        <span className="sr-only">System status: {summary}.</span>
         {checks.map((check) => (
           <span key={check.id} className="flex items-center gap-1">
             <StatusDot state={check.state} />
@@ -80,7 +80,7 @@ export function SystemStatus() {
           </span>
         ))}
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80 rounded-xl border-glass-border p-3 shadow-float">
+      <PopoverContent side="top" align="start" className="w-80 rounded-lg border-glass-border p-3 shadow-float">
         <div className="flex items-center justify-between gap-2">
           <p className="font-heading text-sm font-semibold">System status</p>
           <span className="text-xs text-muted-foreground">{summary}</span>

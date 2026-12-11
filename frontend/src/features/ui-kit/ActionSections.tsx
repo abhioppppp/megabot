@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUp, Copy, Database, FileText, MessageSquare, Plus, Sparkles, Trash2, Wrench } from 'lucide-react'
+import { ArrowUp, Copy, Database, FileText, MessageSquare, Plus, Route, Trash2, Wrench } from 'lucide-react'
 
 import { RouteBadge, StatusBadge, type StatusTone } from '@/components/kit/Badge'
 import type { RouteTone } from '@/components/kit/styles'
@@ -74,7 +74,7 @@ const ROUTES: { tone: RouteTone; label: string; icon?: ReactNode }[] = [
   { tone: 'data', label: 'Data', icon: <Database aria-hidden="true" /> },
   { tone: 'tool', label: 'Tool', icon: <Wrench aria-hidden="true" /> },
   { tone: 'chat', label: 'Chat', icon: <MessageSquare aria-hidden="true" /> },
-  { tone: 'planner', label: 'Planner', icon: <Sparkles aria-hidden="true" /> },
+  { tone: 'planner', label: 'Planner', icon: <Route aria-hidden="true" /> },
   { tone: 'synthesis', label: 'Synthesis' },
   { tone: 'hybrid', label: 'Hybrid' },
   { tone: 'refused', label: 'Refused' },

@@ -29,7 +29,7 @@ function QuotaMeter({ quota }: { quota: QuotaResponse }) {
         className="h-1.5 overflow-hidden rounded-full bg-tint/10"
       >
         <div
-          className={cn('h-full rounded-full transition-[width] motion-slow', isQuotaLow(quota) ? 'bg-destructive' : 'aurora-gradient')}
+          className={cn('h-full rounded-full transition-[width] motion-slow', isQuotaLow(quota) ? 'bg-destructive' : 'bg-brand')}
           style={{ width: `${usedPercent(quota)}%` }}
         />
       </div>
@@ -43,7 +43,7 @@ export function QuotaBar() {
   return (
     <section aria-label="Daily quota" className="grid min-w-0 gap-1.5">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Gauge className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Quota today</span>
         </h2>

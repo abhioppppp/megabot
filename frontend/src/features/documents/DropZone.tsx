@@ -1,5 +1,4 @@
 import { FileUp, Loader2 } from 'lucide-react'
-import { useId } from 'react'
 import { useDropzone } from 'react-dropzone'
 
 import { ACCEPTED_EXTENSIONS } from '@/features/documents/documentsApi'
@@ -22,36 +21,32 @@ export function DropZone({ isUploading, onFiles, compact = false }: DropZoneProp
     multiple: true,
   })
   const Icon = isUploading ? Loader2 : FileUp
-  const limitsId = useId()
 
   return (
-    <div
-      {...getRootProps({
-        role: 'button',
-        'aria-label': 'Upload documents: drop files here or press Enter to choose',
-        'aria-describedby': limitsId,
-      })}
-      className={cn(
-        'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-tint/12 bg-tint/[0.02] text-center transition-colors motion-base outline-none hover:border-violet-soft/50 hover:bg-violet/[0.05] focus-visible:border-violet-soft focus-visible:ring-3 focus-visible:ring-ring/50',
-        compact ? 'px-4 py-5' : 'px-6 py-9',
-        isDragActive && 'border-violet-soft bg-violet/10 shadow-halo',
-      )}
-    >
+    <>
       <input {...getInputProps({ accept: ACCEPT_ATTRIBUTE })} />
-      <span
+      <div
+        {...getRootProps({
+          role: 'button',
+        })}
         className={cn(
-          'grid place-items-center rounded-xl border border-glass-border bg-glass text-violet-soft transition-transform motion-base group-hover:-translate-y-0.5',
-          compact ? 'size-9' : 'size-11',
+          'group flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-input bg-surface text-left transition-colors motion-fast outline-none hover:border-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+          compact ? 'px-3 py-3' : 'px-4 py-4',
+          isDragActive && 'border-solid border-primary bg-accent',
         )}
       >
-        <Icon className={cn('size-5', isUploading && 'animate-spin')} aria-hidden="true" />
-      </span>
-      <p className="text-sm font-medium text-foreground">
-        {isDragActive ? 'Drop to upload' : 'Drop files here or click to choose'}
-      </p>
-      <p id={limitsId} className="max-w-md text-xs text-muted-foreground">
-        {ACCEPTED_LABEL} · up to {formatBytes(MAX_UPLOAD_BYTES)} each · {MAX_FILES_PER_DROP} files at a time
-      </p>
-    </div>
+        <span className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-background text-muted-foreground">
+          <Icon className={cn('size-4', isUploading && 'animate-spin')} aria-hidden="true" />
+        </span>
+        <span className="grid min-w-0 gap-0.5">
+          <span className="text-sm font-medium text-foreground">
+            {isDragActive ? 'Drop to upload' : 'Drop files here or click to choose'}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {ACCEPTED_LABEL}. Up to {formatBytes(MAX_UPLOAD_BYTES)} each, {MAX_FILES_PER_DROP} files at a time.
+          </span>
+        </span>
+      </div>
+    </>
   )
 }

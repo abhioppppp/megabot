@@ -85,7 +85,7 @@ export function SqlSourcePreview({ result }: { result: SqlResultExtra }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-route-data/40 bg-route-data/10 px-2.5 py-1 text-xs text-route-data hover:bg-route-data/20"
+          className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-route-data/40 bg-route-data/10 px-2.5 py-1 text-xs text-route-data hover:bg-route-data/20"
         >
           <Database className="size-3 shrink-0" aria-hidden="true" />
           <span className="sr-only">SQL query: </span>

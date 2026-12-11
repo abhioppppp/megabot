@@ -23,7 +23,7 @@ function LazyTracePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-const DRAWER_SURFACE = 'border-glass-border bg-drawer/95 p-0 backdrop-blur-xl'
+const DRAWER_SURFACE = 'border-glass-border bg-drawer p-0'
 
 function keepEscapeInTextFields(event: KeyboardEvent) {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
@@ -45,7 +45,7 @@ function SidebarArea({ docked }: { docked: boolean }) {
   useCloseDrawerWhenDocked(docked, setOpen)
   if (docked) {
     return (
-      <aside className="w-[272px] shrink-0 border-r border-glass-border bg-sidebar backdrop-blur-[20px]">
+      <aside className="w-[272px] shrink-0 border-r border-glass-border bg-sidebar">
         <Sidebar />
       </aside>
     )

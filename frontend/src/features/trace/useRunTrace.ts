@@ -43,10 +43,23 @@ export function useStoredTrace(threadId: string | undefined, messageId: string |
   return query
 }
 
+function traceIsDocked(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia(DOCKED_TRACE_PANEL_QUERY).matches
+}
+
+export function revealDockedTracePanel(): void {
+  if (traceIsDocked()) {
+    useLayoutStore.getState().setTracePanelOpen(true)
+  }
+}
+
+export function hideDockedTracePanel(): void {
+  useLayoutStore.getState().setTracePanelOpen(false)
+}
+
 export function openTracePanel(): void {
-  const docked = typeof window !== 'undefined' && window.matchMedia(DOCKED_TRACE_PANEL_QUERY).matches
   const layout = useLayoutStore.getState()
-  if (docked) {
+  if (traceIsDocked()) {
     layout.setTracePanelOpen(true)
   } else {
     layout.setTraceDrawerOpen(true)
