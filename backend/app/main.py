@@ -19,6 +19,8 @@ from app.api.settings_flags import router as settings_flags_router
 from app.api.threads import router as threads_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.rate_limit import build_rate_limits
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.datasets import initialize_datasets_database
 from app.db.session import build_engine, build_session_factory
 from app.db.startup_checks import run_startup_checks
@@ -115,6 +117,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.info("api_stopped")
 
     app = FastAPI(title="GenWorxBot API", lifespan=lifespan)
+    app.state.rate_limits = build_rate_limits(
+        chat_per_minute=resolved_settings.user_chats_per_minute,
+        chat_per_day=resolved_settings.user_chats_per_day,
+        uploads_per_minute=resolved_settings.user_uploads_per_minute,
+        logins_per_minute=resolved_settings.logins_per_minute_per_ip,
+    )
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[resolved_settings.frontend_origin],
