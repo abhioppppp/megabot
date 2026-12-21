@@ -7,6 +7,7 @@ from app.api.dependencies import (
     IngestionSignalDependency,
     SessionDependency,
     SettingsDependency,
+    UploadRateLimit,
 )
 from app.schemas.documents import (
     ChunkPreviewResponse,
@@ -50,7 +51,7 @@ async def forget_cached_answers(session: SessionDependency, user_id: str) -> Non
     await session.commit()
 
 
-@router.post("", response_model=UploadDocumentsResponse)
+@router.post("", response_model=UploadDocumentsResponse, dependencies=[UploadRateLimit])
 async def upload(
     request: Annotated[UploadDocumentsRequest, File()],
     user: CurrentUser,
@@ -128,7 +129,12 @@ async def remove_document(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{document_id}/reindex", response_model=DocumentResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/{document_id}/reindex",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[UploadRateLimit],
+)
 async def reindex(
     document_id: str,
     request: ReindexDocumentRequest,

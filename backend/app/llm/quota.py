@@ -48,7 +48,7 @@ class QuotaStatus:
         return max(self.limit - self.used, 0)
 
 
-class TokenBucket: #how many requests per minute
+class TokenBucket:
     def __init__(
         self,
         capacity: int,
