@@ -63,6 +63,10 @@ class Settings(BaseSettings):
 
     chat_history_messages: int = 12
     chat_max_input_chars: int = 8000
+    user_chats_per_minute: int = 10
+    user_chats_per_day: int = 200
+    user_uploads_per_minute: int = 10
+    logins_per_minute_per_ip: int = 20
     trace_flush_interval_seconds: float = 0.25
 
     max_upload_bytes: int = 25 * 1024 * 1024
@@ -110,7 +114,7 @@ class Settings(BaseSettings):
     critic_max_retries: int = 1
     critic_retry_strategy: CriticRetryStrategy = "stricter_prompt"
     critic_retrieval_multiplier: int = 2
-    output_guard: bool = False
+    output_guard: bool = True
     summary_memory: bool = False
     summary_every: int = 10
     summary_keep_recent: int = 4
