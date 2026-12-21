@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.dependencies import (
     CurrentUser,
+    LoginRateLimit,
     SessionDependency,
     SettingsDependency,
     unauthorized,
@@ -27,7 +28,7 @@ def issue_token(user: User, settings: Settings) -> TokenResponse:
     )
 
 
-@router.post("/google", response_model=TokenResponse)
+@router.post("/google", response_model=TokenResponse, dependencies=[LoginRateLimit])
 async def login_with_google(
     body: GoogleLoginRequest, session: SessionDependency, settings: SettingsDependency
 ) -> TokenResponse:

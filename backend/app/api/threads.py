@@ -9,6 +9,7 @@ from app.api.dependencies import (
     ActiveRunsDependency,
     ChatGatewayDependency,
     ChatGraphDependency,
+    ChatRateLimit,
     CheckpointerDependency,
     CurrentUser,
     LLMServicesDependency,
@@ -272,7 +273,9 @@ async def start_run(
     return StreamingResponse(stream_run_events(run), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
-@router.post("/{thread_id}/chat", response_class=StreamingResponse, responses=SSE_RESPONSES)
+@router.post(
+    "/{thread_id}/chat", response_class=StreamingResponse, responses=SSE_RESPONSES, dependencies=[ChatRateLimit]
+)
 async def chat(
     thread_id: str,
     request: ChatRequest,
@@ -303,7 +306,12 @@ async def chat(
         raise
 
 
-@router.post("/{thread_id}/regenerate", response_class=StreamingResponse, responses=SSE_RESPONSES)
+@router.post(
+    "/{thread_id}/regenerate",
+    response_class=StreamingResponse,
+    responses=SSE_RESPONSES,
+    dependencies=[ChatRateLimit],
+)
 async def regenerate(
     thread_id: str,
     request: RegenerateRequest,

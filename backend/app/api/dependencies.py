@@ -11,6 +11,7 @@ from app.agents.sql import PlannerGateway
 from app.agents.tools.defaults import ToolServices
 from app.agents.tools.registry import ToolRegistry
 from app.core.config import Settings
+from app.core.rate_limit import RateLimits, SlidingWindowLimiter
 from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
 from app.ingestion.worker import IngestionSignal
@@ -122,3 +123,48 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+SECONDS_PER_MINUTE = 60
+UNKNOWN_CLIENT = "unknown"
+
+
+def get_rate_limits(request: Request) -> RateLimits:
+    return request.app.state.rate_limits
+
+
+def describe_wait(seconds: int) -> str:
+    if seconds < 2 * SECONDS_PER_MINUTE:
+        return f"{seconds} seconds"
+    return f"{seconds // SECONDS_PER_MINUTE} minutes"
+
+
+def too_many_requests(retry_after_seconds: int, action: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Too many {action}. Try again in {describe_wait(retry_after_seconds)}.",
+        headers={"Retry-After": str(retry_after_seconds)},
+    )
+
+
+def enforce_rate_limit(limiter: SlidingWindowLimiter, key: str, action: str) -> None:
+    retry_after_seconds = limiter.acquire(key)
+    if retry_after_seconds > 0:
+        raise too_many_requests(retry_after_seconds, action)
+
+
+async def limit_chat_requests(request: Request, user: CurrentUser) -> None:
+    enforce_rate_limit(get_rate_limits(request).chat, user.id, "messages")
+
+
+async def limit_upload_requests(request: Request, user: CurrentUser) -> None:
+    enforce_rate_limit(get_rate_limits(request).upload, user.id, "uploads")
+
+
+async def limit_login_requests(request: Request) -> None:
+    client_host = request.client.host if request.client is not None else UNKNOWN_CLIENT
+    enforce_rate_limit(get_rate_limits(request).login, client_host, "sign-in attempts")
+
+
+ChatRateLimit = Depends(limit_chat_requests)
+UploadRateLimit = Depends(limit_upload_requests)
+LoginRateLimit = Depends(limit_login_requests)

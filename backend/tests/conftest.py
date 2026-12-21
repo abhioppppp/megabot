@@ -25,6 +25,7 @@ def build_test_settings(data_dir: Path, **overrides: Any) -> Settings:
         "answer_models": ["test/answer-a:free", "test/answer-b:free"],
         "model_capabilities": {},
         "ingestion_worker_enabled": False,
+        "output_guard": False,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
