@@ -4,6 +4,12 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field
 
+from app.agents.retrieval_decision import (
+    DecisionInput,
+    GraphCandidate,
+    RetrievalDecider,
+    RetrievalDecision,
+)
 from app.agents.trace import TraceEmitter, trace_step
 from app.agents.untrusted import UNTRUSTED_RULE, wrap_source
 from app.core.config import Settings
@@ -11,6 +17,7 @@ from app.llm.errors import LLMError
 from app.llm.types import ChatMessage, StructuredResult, Tier
 from app.schemas.threads import Citation
 from app.services.citations import NumberedSource, make_snippet, map_citations
+from app.services.graph_retrieval import GraphRetrieval
 from app.services.retrieval import FusedHit, RetrievalService, SourceChunk
 
 ANSWER_TIER: Tier = "answer"
@@ -18,6 +25,9 @@ STRUCTURED_TIER: Tier = "router"
 CHARACTERS_PER_TOKEN = 4
 TRACE_TOP_HITS = 10
 RERANK_PREVIEW_CHARACTERS = 500
+GRAPH_BUDGET_DIVISOR = 2
+MIN_GRAPH_CHARACTERS = 200
+GRAPH_ORIGIN = "graph"
 
 NO_ANSWER_MESSAGE = (
     "I couldn't find the answer in your documents. Try rephrasing the question, choosing other "
@@ -68,6 +78,7 @@ class RagDependencies:
     gateway: StreamingGateway
     settings: Settings
     structured: StructuredGateway | None = None
+    graph: GraphRetrieval | None = None
 
 
 @dataclass
@@ -75,6 +86,8 @@ class RagState:
     query: str
     user_id: str
     document_ids: list[str] | None
+    multi_hop_hint: float | None = None
+    retrieval_decision: RetrievalDecision | None = None
     hits: list[FusedHit] = field(default_factory=list)
     sources: list[NumberedSource] = field(default_factory=list)
     context_tokens: int = 0
@@ -232,6 +245,67 @@ def wrapped_source(source: NumberedSource) -> str:
     return wrap_source(source.n, source_label(source), source.content)
 
 
+def graph_sources(
+    candidates: Sequence[GraphCandidate], chunks: dict[int, SourceChunk], taken: set[int]
+) -> list[NumberedSource]:
+    sources: list[NumberedSource] = []
+    for candidate in candidates:
+        chunk = chunks.get(candidate.chunk_id)
+        if chunk is None or chunk.chunk_id in taken:
+            continue
+        sources.append(
+            NumberedSource(
+                n=0,
+                chunk_id=chunk.chunk_id,
+                document_id=chunk.document_id,
+                filename=chunk.filename,
+                page=chunk.page,
+                heading_path=chunk.heading_path,
+                content=chunk.content,
+                snippet=make_snippet(chunk.content),
+                score=0.0,
+                origin=GRAPH_ORIGIN,
+                entity_path=candidate.path,
+            )
+        )
+    return sources
+
+
+def source_cost(source: NumberedSource) -> int:
+    return estimate_tokens(source_header(source)) + estimate_tokens(source.content)
+
+
+def fit_graph_sources(sources: list[NumberedSource], reserve: int) -> tuple[list[NumberedSource], int]:
+    kept: list[NumberedSource] = []
+    used = 0
+    for source in sources:
+        cost = source_cost(source)
+        if used + cost <= reserve:
+            kept.append(source)
+            used += cost
+            continue
+        room = (reserve - used - estimate_tokens(source_header(source))) * CHARACTERS_PER_TOKEN
+        if room >= MIN_GRAPH_CHARACTERS:
+            trimmed = replace(source, content=source.content[:room])
+            kept.append(trimmed)
+            used += source_cost(trimmed)
+        break
+    return kept, used
+
+
+def renumbered(sources: Sequence[NumberedSource]) -> list[NumberedSource]:
+    return [replace(source, n=number) for number, source in enumerate(sources, start=1)]
+
+
+def fit_with_graph(
+    normal: list[NumberedSource], graph: list[NumberedSource], token_budget: int
+) -> tuple[list[NumberedSource], int]:
+    reserve = min(sum(source_cost(source) for source in graph), token_budget // GRAPH_BUDGET_DIVISOR)
+    graph_kept, graph_used = fit_graph_sources(graph, reserve)
+    normal_kept, normal_used = fit_to_budget(normal, token_budget - graph_used)
+    return renumbered([*normal_kept, *graph_kept]), normal_used + graph_used
+
+
 def fit_to_budget(sources: list[NumberedSource], token_budget: int) -> tuple[list[NumberedSource], int]:
     kept: list[NumberedSource] = []
     used = 0
@@ -248,19 +322,51 @@ def fit_to_budget(sources: list[NumberedSource], token_budget: int) -> tuple[lis
     return kept, used
 
 
-async def build_context(ctx: RagContext, state: RagState, hits: list[FusedHit]) -> None:
+def chosen_graph(decision: RetrievalDecision | None) -> list[GraphCandidate]:
+    return decision.chosen if decision is not None and decision.mode == "graph" else []
+
+
+def context_source_trace(source: NumberedSource) -> dict[str, object]:
+    entry: dict[str, object] = {
+        "n": source.n,
+        "chunk_id": source.chunk_id,
+        "filename": source.filename,
+        "page": source.page,
+    }
+    if source.origin == GRAPH_ORIGIN:
+        entry.update(origin=GRAPH_ORIGIN, path=list(source.entity_path))
+    return entry
+
+
+def assemble_sources(
+    hits: list[FusedHit], chunks: dict[int, SourceChunk], decision: RetrievalDecision | None, token_budget: int
+) -> tuple[list[NumberedSource], int]:
+    candidates = chosen_graph(decision)
+    if decision is None or not candidates:
+        return fit_to_budget(parent_sources(hits, chunks), token_budget)
+    normal = parent_sources(hits, chunks)[: decision.normal_slots]
+    graph = graph_sources(candidates, chunks, {source.chunk_id for source in normal})
+    return fit_with_graph(normal, graph, token_budget)
+
+
+async def build_context(
+    ctx: RagContext, state: RagState, hits: list[FusedHit], decision: RetrievalDecision | None = None
+) -> None:
     settings = ctx.deps.settings
     async with trace_step(ctx.run, "context", {"child_hits": len(hits)}) as step:
-        wanted = [*{hit.chunk_id for hit in hits}, *{hit.parent_id for hit in hits if hit.parent_id is not None}]
+        wanted = [
+            *{hit.chunk_id for hit in hits},
+            *{hit.parent_id for hit in hits if hit.parent_id is not None},
+            *(candidate.chunk_id for candidate in chosen_graph(decision)),
+        ]
         chunks = await ctx.deps.retrieval.load_chunks(wanted, state.user_id)
-        state.sources, state.context_tokens = fit_to_budget(parent_sources(hits, chunks), settings.rag_context_tokens)
+        state.sources, state.context_tokens = assemble_sources(hits, chunks, decision, settings.rag_context_tokens)
+        graph_count = sum(1 for source in state.sources if source.origin == GRAPH_ORIGIN)
         step.record(
             chunks=len(state.sources),
             approx_tokens=state.context_tokens,
-            sources=[
-                {"n": source.n, "chunk_id": source.chunk_id, "filename": source.filename, "page": source.page}
-                for source in state.sources
-            ],
+            sources=[context_source_trace(source) for source in state.sources],
+            **({"graph_sources": graph_count} if graph_count else {}),
         )
 
 
@@ -304,9 +410,30 @@ async def answer_without_sources(ctx: RagContext, reason: str) -> None:
         step.record(skipped=reason, chat_requests=0)
 
 
-async def gather_sources(ctx: RagContext, query: str, user_id: str, document_ids: list[str] | None) -> RagState:
+async def decide_retrieval(
+    ctx: RagContext, state: RagState, top: list[FusedHit], hits: list[FusedHit]
+) -> RetrievalDecision | None:
     settings = ctx.deps.settings
-    state = RagState(query=query, user_id=user_id, document_ids=document_ids)
+    graph = ctx.deps.graph
+    if not settings.graph_enabled or graph is None:
+        return None
+    data = {"hint": state.multi_hop_hint, "threshold": settings.graph_hint_threshold}
+    async with trace_step(ctx.run, "decide_retrieval", data) as step:
+        request = DecisionInput(state.query, state.user_id, state.document_ids, state.multi_hop_hint, top, hits)
+        decision = await RetrievalDecider(graph, settings).decide(request)
+        step.record(**decision.as_trace())
+    return decision
+
+
+async def gather_sources(
+    ctx: RagContext,
+    query: str,
+    user_id: str,
+    document_ids: list[str] | None,
+    multi_hop_hint: float | None = None,
+) -> RagState:
+    settings = ctx.deps.settings
+    state = RagState(query=query, user_id=user_id, document_ids=document_ids, multi_hop_hint=multi_hop_hint)
     ctx.state = state
     hits = await retrieve(ctx, state)
     state.hits = hits
@@ -314,6 +441,7 @@ async def gather_sources(ctx: RagContext, query: str, user_id: str, document_ids
         state.no_sources_reason = "no relevant sources"
         return state
     top = hits[: settings.rag_top_n]
+    state.retrieval_decision = await decide_retrieval(ctx, state, top, hits)
     if settings.rerank_with_llm:
         top = await rerank_hits(ctx, state, top)
     if settings.grade_chunks:
@@ -321,14 +449,20 @@ async def gather_sources(ctx: RagContext, query: str, user_id: str, document_ids
         if not top:
             state.no_sources_reason = "every source was graded irrelevant"
             return state
-    await build_context(ctx, state, top)
+    await build_context(ctx, state, top, state.retrieval_decision)
     if not state.sources:
         state.no_sources_reason = "no source text could be loaded"
     return state
 
 
-async def rag_answer(ctx: RagContext, query: str, user_id: str, document_ids: list[str] | None) -> RagState:
-    state = await gather_sources(ctx, query, user_id, document_ids)
+async def rag_answer(
+    ctx: RagContext,
+    query: str,
+    user_id: str,
+    document_ids: list[str] | None,
+    multi_hop_hint: float | None = None,
+) -> RagState:
+    state = await gather_sources(ctx, query, user_id, document_ids, multi_hop_hint)
     if state.no_sources_reason is not None:
         await answer_without_sources(ctx, state.no_sources_reason)
         return state

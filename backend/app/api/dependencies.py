@@ -20,6 +20,7 @@ from app.llm.services import LLMServices
 from app.models import User
 from app.services.auth import find_user_by_id
 from app.services.chat import ActiveRuns
+from app.services.graph_retrieval import GraphRetrieval
 from app.services.retrieval import RetrievalService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -80,6 +81,10 @@ def get_retrieval_service(request: Request) -> RetrievalService:
     )
 
 
+def get_graph_retrieval(request: Request) -> GraphRetrieval:
+    return GraphRetrieval(request.app.state.session_factory)
+
+
 def get_active_runs(request: Request) -> ActiveRuns:
     return request.app.state.active_runs
 
@@ -95,6 +100,7 @@ LLMServicesDependency = Annotated[LLMServices, Depends(get_llm_services)]
 ChatGatewayDependency = Annotated[StreamingGateway, Depends(get_chat_gateway)]
 ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
 RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)]
+GraphRetrievalDependency = Annotated[GraphRetrieval, Depends(get_graph_retrieval)]
 SqlPlannerDependency = Annotated[PlannerGateway, Depends(get_sql_planner)]
 StructuredGatewayDependency = Annotated[StructuredGateway, Depends(get_structured_gateway)]
 DecisionGatewayDependency = Annotated[DecisionGateway, Depends(get_decision_gateway)]

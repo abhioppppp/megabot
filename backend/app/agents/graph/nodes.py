@@ -17,6 +17,8 @@ from app.agents.planner.schema import (
     ToolCallRequest,
 )
 from app.agents.rag import (
+    GRAPH_BUDGET_DIVISOR,
+    GRAPH_ORIGIN,
     RagContext,
     RagState,
     answer_without_sources,
@@ -173,6 +175,14 @@ def source_summary(sources: list[NumberedSource]) -> list[dict[str, Any]]:
     return [{"n": source.n, "filename": source.filename, "page": source.page} for source in sources]
 
 
+def documents_result(rag_state: RagState) -> dict[str, Any]:
+    result: dict[str, Any] = {"sources": source_summary(rag_state.sources), "reason": rag_state.no_sources_reason}
+    graph_count = sum(1 for source in rag_state.sources if source.origin == GRAPH_ORIGIN)
+    if graph_count:
+        result["graph_sources"] = graph_count
+    return result
+
+
 def hands_off_to_chat(state: GraphState) -> bool:
     return state.get("mode_override", "auto") == "auto"
 
@@ -180,7 +190,9 @@ def hands_off_to_chat(state: GraphState) -> bool:
 async def answer_or_hand_off(
     state: GraphState, ctx: GraphContext, agent: RagContext
 ) -> AnsweredFromDocuments | None:
-    rag_state = await gather_sources(agent, turn_query(state), state["user_id"], ctx.document_ids)
+    rag_state = await gather_sources(
+        agent, turn_query(state), state["user_id"], ctx.document_ids, state.get("multi_hop_hint")
+    )
     if rag_state.no_sources_reason is not None:
         if hands_off_to_chat(state):
             return None
@@ -211,19 +223,20 @@ async def answer_from_documents(state: GraphState, ctx: GraphContext) -> dict[st
     rag_state = answered.state
     ctx.output.citations = answered.agent.citations()
     ctx.output.sources = rag_state.sources
-    result = {"sources": source_summary(rag_state.sources), "reason": rag_state.no_sources_reason}
-    return {"doc_result": result, "answered": True}
+    return {"doc_result": documents_result(rag_state), "answered": True}
 
 
 async def gather_documents(state: GraphState, ctx: GraphContext) -> dict[str, Any]:
     agent = rag_context(ctx, [])
     try:
-        rag_state = await gather_sources(agent, turn_query(state), state["user_id"], ctx.document_ids)
+        rag_state = await gather_sources(
+            agent, turn_query(state), state["user_id"], ctx.document_ids, state.get("multi_hop_hint")
+        )
     except Exception as error:
         logger.exception("hybrid_part_failed", part="documents", thread_id=state["thread_id"])
         return {"doc_result": {"error": f"{type(error).__name__}: {error}"}}
     ctx.output.sources = rag_state.sources
-    return {"doc_result": {"sources": source_summary(rag_state.sources), "reason": rag_state.no_sources_reason}}
+    return {"doc_result": documents_result(rag_state)}
 
 
 async def rag_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
@@ -236,7 +249,7 @@ async def rag_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[st
     return update
 
 
-def passages_for_sql(sources: list[NumberedSource], max_characters: int) -> str | None:
+def passage_blocks(sources: list[NumberedSource], max_characters: int) -> tuple[list[str], int]:
     blocks: list[str] = []
     used = 0
     for source in sources:
@@ -245,7 +258,17 @@ def passages_for_sql(sources: list[NumberedSource], max_characters: int) -> str 
             break
         blocks.append(block[:max_characters])
         used += len(block)
-    return "\n\n".join(blocks) or None
+    return blocks, used
+
+
+def passages_for_sql(sources: list[NumberedSource], max_characters: int) -> str | None:
+    graph = [source for source in sources if source.origin == GRAPH_ORIGIN]
+    if not graph:
+        return "\n\n".join(passage_blocks(sources, max_characters)[0]) or None
+    normal = [source for source in sources if source.origin != GRAPH_ORIGIN]
+    graph_blocks, graph_used = passage_blocks(graph, max_characters // GRAPH_BUDGET_DIVISOR)
+    normal_blocks, _ = passage_blocks(normal, max_characters - graph_used)
+    return "\n\n".join([*normal_blocks, *graph_blocks]) or None
 
 
 def sql_context(ctx: GraphContext, parts: list[str]) -> SqlContext:

@@ -42,4 +42,5 @@ class Document(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     route_override: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ingestion_log: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    entities_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = created_at_column()

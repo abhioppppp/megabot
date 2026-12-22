@@ -5,7 +5,7 @@ from typing import Any
 
 import sqlite_vec
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, text
+from sqlalchemy import delete, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ingestion.chunking import ChunkRequest, ParentChunk, build_chunks
@@ -51,7 +51,8 @@ from app.llm.errors import (
     StructuredOutputError,
 )
 from app.llm.types import ChatMessage, EmbeddingResult, StructuredResult
-from app.models import Chunk, Dataset
+from app.models import Chunk, Dataset, Document
+from app.services.entity_store import remove_orphan_entities
 
 INSERT_VECTOR_SQL = text(
     "INSERT INTO chunk_vectors (chunk_id, user_id, document_id, embedding) "
@@ -186,15 +187,27 @@ async def delete_index_rows(session: AsyncSession, context: IngestionContext) ->
     return affected_rows(chunk_result), affected_rows(dataset_result)
 
 
+async def forget_document_entities(session: AsyncSession, context: IngestionContext) -> int:
+    await session.execute(
+        update(Document)
+        .where(Document.id == context.document_id, Document.user_id == context.user_id)
+        .values(entities_version=None)
+    )
+    return await remove_orphan_entities(session, context.user_id)
+
+
 async def clear_document_index(context: IngestionContext) -> IngestionContext:
     services = require_services(context)
     async with services.session_factory() as session:
         chunks, datasets = await delete_index_rows(session, context)
+        entities_removed = await forget_document_entities(session, context)
         await session.commit()
     dropped = await asyncio.to_thread(
         drop_document_tables, str(context.settings.datasets_db_path), context.document_id
     )
     context.step_detail = {"chunks_deleted": chunks, "datasets_deleted": datasets, "tables_dropped": len(dropped)}
+    if entities_removed:
+        context.step_detail["orphan_entities_removed"] = entities_removed
     return context
 
 

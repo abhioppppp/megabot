@@ -49,6 +49,7 @@ from app.services.answer_cache import (
     CacheScope,
     QueryEmbedding,
 )
+from app.services.graph_retrieval import graph_cache_marker
 from app.services.message_extra import pack_extra, unpack_extra
 from app.services.summary_memory import update_thread_summary
 
@@ -196,7 +197,9 @@ async def serve_from_cache(turn: ChatTurn) -> bool:
         return False
     request = turn.request
     cache = AnswerCache(turn.session_factory)
-    scope = await cache.scope_for(request.user_id, request.mode, request.question, request.document_ids)
+    scope = await cache.scope_for(
+        request.user_id, request.mode, request.question, request.document_ids, graph_cache_marker(turn.settings)
+    )
     turn.safeguards.cache_scope = scope
     match = None if request.skip_cache_lookup else await find_cached(turn, cache, scope)
     if match is None:

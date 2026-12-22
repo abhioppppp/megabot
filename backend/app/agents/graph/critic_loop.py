@@ -24,6 +24,8 @@ def deeper_agent(agent: RagContext, multiplier: int) -> RagContext:
             "rag_search_k": settings.rag_search_k * multiplier,
             "rag_top_n": settings.rag_top_n * multiplier,
             "rag_context_tokens": settings.rag_context_tokens * multiplier,
+            "graph_normal_slots": settings.graph_normal_slots * multiplier,
+            "graph_slots": settings.graph_slots * multiplier,
         }
     )
     return RagContext(run=agent.run, deps=replace(agent.deps, settings=deeper), history=agent.history, parts=agent.parts)
@@ -32,7 +34,9 @@ def deeper_agent(agent: RagContext, multiplier: int) -> RagContext:
 async def regenerate_deeper(answered: AnsweredFromDocuments, ctx: GraphContext) -> AnsweredFromDocuments:
     previous = answered.state
     agent = deeper_agent(answered.agent, ctx.deps.settings.critic_retrieval_multiplier)
-    rag_state = await gather_sources(agent, previous.query, previous.user_id, previous.document_ids)
+    rag_state = await gather_sources(
+        agent, previous.query, previous.user_id, previous.document_ids, previous.multi_hop_hint
+    )
     if rag_state.no_sources_reason is not None or not rag_state.sources:
         agent.state = rag_state = previous
     await generate(agent, rag_state)

@@ -22,6 +22,7 @@ from app.ingestion.pipeline import document_directory, original_file_path
 from app.ingestion.table_loading import drop_document_tables
 from app.models import Chunk, Dataset, Document, Job
 from app.models.base import insertion_order, new_uuid
+from app.models.job import INGEST_JOB
 from app.schemas.documents import (
     ChunkPreviewResponse,
     DatasetTableResponse,
@@ -32,6 +33,7 @@ from app.schemas.documents import (
     SourceChunkResponse,
     UploadResult,
 )
+from app.services.entity_store import remove_orphan_entities
 
 logger = structlog.get_logger(__name__)
 
@@ -58,7 +60,7 @@ class ReceivedFile:
 def latest_job_step() -> ScalarSelect[Any]:
     return (
         select(Job.step)
-        .where(Job.document_id == Document.id)
+        .where(Job.document_id == Document.id, Job.kind == INGEST_JOB)
         .order_by(Job.created_at.desc(), insertion_order(Job).desc())
         .limit(1)
         .scalar_subquery()
@@ -252,7 +254,9 @@ async def upload_documents(
 
 async def has_job_with_status(session: AsyncSession, document_id: str, statuses: tuple[str, ...]) -> bool:
     count = await session.scalar(
-        select(func.count()).select_from(Job).where(Job.document_id == document_id, Job.status.in_(statuses))
+        select(func.count())
+        .select_from(Job)
+        .where(Job.document_id == document_id, Job.kind == INGEST_JOB, Job.status.in_(statuses))
     )
     return bool(count)
 
@@ -264,6 +268,7 @@ async def delete_document(session: AsyncSession, settings: Settings, user_id: st
     if await has_job_with_status(session, document_id, ("running",)):
         raise DocumentBusy("The document is being processed. Try again when it finishes")
     await session.execute(delete(Document).where(Document.id == document_id, Document.user_id == user_id))
+    await remove_orphan_entities(session, user_id)
     await session.commit()
     await asyncio.to_thread(drop_document_tables, str(settings.datasets_db_path), document_id)
     await asyncio.to_thread(remove_directory, document_directory(settings.uploads_dir, user_id, document_id))
@@ -364,7 +369,7 @@ async def missing_document_ids(session: AsyncSession, user_id: str, document_ids
 async def latest_job_log(session: AsyncSession, document_id: str) -> list[dict[str, Any]]:
     log = await session.scalar(
         select(Job.log)
-        .where(Job.document_id == document_id)
+        .where(Job.document_id == document_id, Job.kind == INGEST_JOB)
         .order_by(Job.created_at.desc(), insertion_order(Job).desc())
         .limit(1)
     )

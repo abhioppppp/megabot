@@ -3,6 +3,7 @@ import { SkippedCard, StepCard, SummaryCard } from '@/features/trace/cards/Gener
 import { LlmCallCard } from '@/features/trace/cards/LlmCallCard'
 import { PlanStepCard } from '@/features/trace/cards/PlanStepCard'
 import { RetrievalCard } from '@/features/trace/cards/RetrievalCard'
+import { RetrievalDecisionCard } from '@/features/trace/cards/RetrievalDecisionCard'
 import { CacheCard, CriticRetryCard, CriticVerdictCard, GuardCard, MemoryCard } from '@/features/trace/cards/SafeguardCards'
 import { SqlCard } from '@/features/trace/cards/SqlCard'
 import { ToolCard } from '@/features/trace/cards/ToolCard'
@@ -16,6 +17,8 @@ function TimelineEntry({ item }: { item: TimelineItem }) {
       return <PlanStepCard step={item.step} planner={item.planner} plan={item.plan} />
     case 'retrieval':
       return <RetrievalCard step={item.step} hits={item.hits} />
+    case 'retrieval_decision':
+      return <RetrievalDecisionCard step={item.step} view={item.view} />
     case 'sql':
       return <SqlCard step={item.step} repairs={item.repairs} validated={item.validated} executed={item.executed} />
     case 'tool':

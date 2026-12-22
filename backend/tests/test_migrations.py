@@ -3,6 +3,7 @@ import struct
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import pytest
 import sqlite_vec
 
 from app.core.config import Settings
@@ -23,6 +24,8 @@ EXPECTED_TABLES: frozenset[str] = frozenset(
         "messages",
         "trace_events",
         "quota_usage",
+        "entities",
+        "chunk_entities",
     }
 )
 
@@ -194,3 +197,49 @@ def test_partition_migration_keeps_existing_vectors(settings: Settings) -> None:
     with open_app_database(settings) as connection:
         rows = connection.execute("SELECT chunk_id, user_id, document_id, embedding FROM chunk_vectors").fetchall()
     assert rows == [(chunk_id, "u1", "d1", embedding)]
+
+
+def test_entity_links_follow_chunk_deletes_and_jobs_default_to_ingest(settings: Settings) -> None:
+    upgrade_database(settings)
+
+    with open_app_database(settings) as connection:
+        insert_user_and_document(connection)
+        parent_id = insert_parent_chunk(connection, "Ravi leads Project Atlas.")
+        connection.execute(
+            "INSERT INTO entities (user_id, name, normalized_name, type) VALUES ('u1', 'Ravi', 'ravi', 'person')"
+        )
+        connection.execute("INSERT INTO chunk_entities (user_id, chunk_id, entity_id) VALUES ('u1', ?, 1)", (parent_id,))
+        connection.execute("INSERT INTO jobs (id, document_id, status, attempts, created_at, updated_at) "
+                           "VALUES ('j1', 'd1', 'queued', 0, '2026-01-01', '2026-01-01')")
+
+        connection.execute("DELETE FROM chunks WHERE id = ?", (parent_id,))
+
+        assert connection.execute("SELECT count(*) FROM chunk_entities").fetchone()[0] == 0
+        assert connection.execute("SELECT kind FROM jobs").fetchone()[0] == "ingest"
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE jobs SET kind = 'other'")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO entities (user_id, name, normalized_name, type) VALUES ('u1', 'Ravi', 'ravi', 'person')"
+            )
+
+
+def test_entity_graph_migration_keeps_existing_documents_chunks_and_jobs(settings: Settings) -> None:
+    upgrade_database(settings)
+    downgrade_database(settings, "0008")
+    with open_app_database(settings) as connection:
+        insert_user_and_document(connection)
+        child_id = insert_chunk(connection, "kept text")
+        connection.execute("INSERT INTO jobs (id, document_id, status, attempts, created_at, updated_at) "
+                           "VALUES ('j1', 'd1', 'done', 1, '2026-01-01', '2026-01-01')")
+        connection.commit()
+
+    upgrade_database(settings)
+
+    with open_app_database(settings) as connection:
+        assert connection.execute("SELECT count(*) FROM documents").fetchone()[0] == 1
+        assert connection.execute("SELECT count(*) FROM chunks").fetchone()[0] == 2
+        assert fts_matches(connection, "kept") == [child_id]
+        assert connection.execute("SELECT kind, status FROM jobs").fetchone() == ("ingest", "done")
+        assert connection.execute("SELECT entities_version FROM documents").fetchone()[0] is None
+

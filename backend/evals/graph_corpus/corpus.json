@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "note": "A fictional company. Each passage is one parent chunk. 'needed' lists the passages a full answer must have in its context.",
+  "documents": [
+    {
+      "id": "team_directory",
+      "filename": "team_directory.pdf",
+      "passages": [
+        {"id": "dir-01", "text": "Ravi Menon leads Project Atlas, the order platform rebuild, from the Pune office. He joined Orbis Labs in 2019 from a payments startup."},
+        {"id": "dir-02", "text": "Meera Iyer manages the Data Platform team. She sets its quarterly goals and approves its on-call rota."},
+        {"id": "dir-16", "text": "The Data Platform team owns the Falcon database and the Cobalt cache, including upgrades and capacity planning."},
+        {"id": "dir-03", "text": "Priya Raman reports to Meera Iyer and works on Project Helios, the demand forecasting service."},
+        {"id": "dir-04", "text": "Daniel Okafor reports to Meera Iyer and supports Project Kestrel, the warehouse scanner app."},
+        {"id": "dir-05", "text": "Sofia Marquez is the security lead in Berlin. She coordinates external audits and access reviews."},
+        {"id": "dir-06", "text": "Kenji Watanabe wrote the Project Atlas design document and keeps its architecture decision records up to date."},
+        {"id": "dir-15", "text": "Kenji Watanabe gave a talk on event sourcing at DataSummit 2026 in Toronto, which drew about four hundred attendees."},
+        {"id": "dir-07", "text": "Aisha Bello runs customer success for Brightline Retail and Harbor Logistics from the Toronto office."},
+        {"id": "dir-08", "text": "Tomas Novak is the on-call manager for database incidents and chairs the weekly reliability review."},
+        {"id": "dir-09", "text": "Ravi enjoys mentoring new engineers and runs the Pune book club every Thursday evening."},
+        {"id": "dir-10", "text": "Ravi presented the Pune hiring plan at the spring all-hands and asked for two more backend engineers."},
+        {"id": "dir-11", "text": "The Pune office hosts the engineering teams of Project Atlas and Project Kestrel on its third and fourth floors."},
+        {"id": "dir-12", "text": "Orbis Labs has offices in Pune, Berlin, Toronto and Singapore, with about 420 employees in total."},
+        {"id": "dir-13", "text": "Meera Iyer previously led analytics at Orbis Labs Singapore before moving to Berlin in 2024."},
+        {"id": "dir-14", "text": "New joiners in Toronto should ask Aisha Bello for access to the customer dashboards."}
+      ]
+    },
+    {
+      "id": "project_atlas_design",
+      "filename": "project_atlas_design.pdf",
+      "passages": [
+        {"id": "atl-01", "text": "Project Atlas replaces the legacy order system at Orbis Labs with small event-driven services."},
+        {"id": "atl-02", "text": "Project Atlas stores every order and customer record in the Falcon database, which is replicated across two zones."},
+        {"id": "atl-03", "text": "Atlas uses the Cobalt cache to keep catalogue lookups under 20 milliseconds at peak traffic."},
+        {"id": "atl-04", "text": "The checkout service publishes order events to the Lumen analytics pipeline for reporting."},
+        {"id": "atl-05", "text": "Customer data in Atlas is encrypted at rest, and encryption keys rotate every month."},
+        {"id": "atl-06", "text": "The design document lists latency, cost and auditability as the three main goals of the rebuild."},
+        {"id": "atl-07", "text": "Atlas batch jobs run nightly at 02:00 UTC and must finish before the morning shift in Pune."},
+        {"id": "atl-08", "text": "Project Helios reads order history from the Lumen analytics pipeline to forecast demand."},
+        {"id": "atl-09", "text": "Project Kestrel syncs scanned pallets to the Falcon database every five minutes."},
+        {"id": "atl-10", "text": "Brightline Retail's online storefront is built on Project Atlas and went live in May."},
+        {"id": "atl-11", "text": "Harbor Logistics uses Project Kestrel in all of its warehouses for pallet tracking."},
+        {"id": "atl-12", "text": "Load tests showed that Atlas can handle about 4,000 orders per minute with headroom."}
+      ]
+    },
+    {
+      "id": "incident_reports",
+      "filename": "incident_reports.pdf",
+      "passages": [
+        {"id": "inc-01", "text": "Falcon had a four-hour outage on 3 March after a storage upgrade failed halfway through."},
+        {"id": "inc-02", "text": "During the March incident, orders were queued and replayed once the database recovered."},
+        {"id": "inc-03", "text": "Cobalt cache evictions spiked on 12 April, which slowed catalogue pages for twenty minutes."},
+        {"id": "inc-04", "text": "The Lumen analytics pipeline lost six hours of events on 2 May; forecasts were rerun the next day."},
+        {"id": "inc-05", "text": "Tomas Novak owns the postmortem for the 3 March Falcon outage and tracks its follow-up actions."},
+        {"id": "inc-06", "text": "Network maintenance in Berlin caused a brief VPN outage for office staff on 18 June."},
+        {"id": "inc-07", "text": "The Singapore office had a power outage on 9 July; no customer systems were affected."},
+        {"id": "inc-08", "text": "Kestrel scanners failed to sync for an hour on 21 August because a certificate had expired."},
+        {"id": "inc-09", "text": "A misconfigured alert paged the forecasting team twelve times on the night of 30 August."},
+        {"id": "inc-10", "text": "Falcon read replicas lagged by ninety seconds during the September quarter-end batch."},
+        {"id": "inc-11", "text": "Incident reviews at Orbis Labs are held every Friday and are open to all engineers."},
+        {"id": "inc-12", "text": "Outage notices to customers are written and sent by the customer success team."}
+      ]
+    },
+    {
+      "id": "vendors_and_audits",
+      "filename": "vendors_and_audits.pdf",
+      "passages": [
+        {"id": "ven-01", "text": "The Falcon database is supplied and supported by Nimbus Systems under a three-year contract."},
+        {"id": "ven-02", "text": "Nimbus Systems also provides off-site backup storage for the Cobalt cache snapshots."},
+        {"id": "ven-03", "text": "Keller & Stone audited the Falcon database in July and flagged missing quarterly access reviews."},
+        {"id": "ven-04", "text": "Keller & Stone found the Lumen analytics pipeline compliant with the data retention policy."},
+        {"id": "ven-05", "text": "The Nimbus Systems contract renews in January and is managed by procurement in Berlin."},
+        {"id": "ven-06", "text": "Orbis Labs pays Nimbus Systems a fixed annual fee plus support hours billed monthly."},
+        {"id": "ven-07", "text": "The previous auditor, Grant & Hale, reviewed only the payroll and expense systems."},
+        {"id": "ven-08", "text": "Access reviews for the database are now scheduled every quarter and owned by Sofia Marquez."},
+        {"id": "ven-09", "text": "Vendor security questionnaires are stored in the procurement shared drive."}
+      ]
+    },
+    {
+      "id": "q3_board_minutes",
+      "filename": "q3_board_minutes.pdf",
+      "passages": [
+        {"id": "brd-01", "text": "The Q3 board approved an extra 1.2 million euros for Project Atlas to finish the payment migration."},
+        {"id": "brd-02", "text": "The board deferred the Project Helios budget request to Q4, pending a revised forecast."},
+        {"id": "brd-03", "text": "Project Kestrel was delayed by six weeks because the scanner hardware arrived late."},
+        {"id": "brd-04", "text": "The board asked for a cost review of the Cobalt cache before renewing its capacity."},
+        {"id": "brd-05", "text": "Project Helios remains on schedule for its December launch."},
+        {"id": "brd-06", "text": "Board members noted strong revenue growth from Brightline Retail this quarter."},
+        {"id": "brd-07", "text": "The expansion of the Singapore office was approved for next year."},
+        {"id": "brd-08", "text": "The board reviewed the Keller & Stone audit summary and asked for a follow-up in Q4."},
+        {"id": "brd-09", "text": "The budget for the Berlin security team rises by eight percent next year."},
+        {"id": "brd-10", "text": "Directors thanked the Pune engineers for the results of the checkout pilot."}
+      ]
+    },
+    {
+      "id": "customer_accounts",
+      "filename": "customer_accounts.pdf",
+      "passages": [
+        {"id": "cus-01", "text": "Brightline Retail runs 240 stores and takes online orders through its storefront."},
+        {"id": "cus-02", "text": "Veridian Health evaluated Project Helios for pharmacy demand forecasting."},
+        {"id": "cus-03", "text": "Harbor Logistics operates twelve warehouses across Canada."},
+        {"id": "cus-04", "text": "Veridian Health signed a pilot for the Lumen analytics dashboards."},
+        {"id": "cus-05", "text": "Brightline Retail's contract renews in March and includes a 99.9 percent uptime commitment."},
+        {"id": "cus-06", "text": "Harbor Logistics asked for offline scanning support in its warehouse app."},
+        {"id": "cus-07", "text": "Customer escalations go to Aisha Bello first, then to the relevant engineering lead."},
+        {"id": "cus-08", "text": "Brightline Retail's peak season runs from November to January."}
+      ]
+    }
+  ],
+  "expectations": {
+    "graph-01": {"needed": ["dir-01", "atl-02", "inc-01"]},
+    "graph-02": {"needed": ["atl-02", "ven-01"]},
+    "graph-03": {"needed": ["dir-16", "dir-02"]},
+    "graph-04": {"needed": ["dir-01", "brd-01"]},
+    "graph-05": {"needed": ["atl-02", "atl-09", "dir-11"]},
+    "graph-06": {"needed": ["atl-02", "ven-03"]},
+    "graph-07": {"needed": ["dir-04", "brd-03"]},
+    "graph-08": {"needed": ["dir-06", "dir-15"]},
+    "graph-09": {"needed": ["atl-10", "atl-11"]},
+    "graph-10": {"needed": ["dir-01", "atl-02", "inc-05"]}
+  }
+}

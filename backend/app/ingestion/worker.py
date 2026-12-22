@@ -12,11 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.session import open_autocommit_connection
+from app.ingestion.entities import run_entities_job
 from app.ingestion.file_types import extension_of
 from app.ingestion.jobs import (
     ClaimedJob,
     RoutingOutcome,
     claim_next_job,
+    fail_entities_job,
+    finish_entities_job,
     load_document,
     mark_deferred,
     mark_done,
@@ -24,6 +27,7 @@ from app.ingestion.jobs import (
     mark_interrupted,
     mark_retry,
     mark_step,
+    requeue_entities_job,
     requeue_stale_jobs,
     save_logs,
 )
@@ -36,9 +40,10 @@ from app.ingestion.pipeline import (
     document_directory,
 )
 from app.ingestion.pool import ParserPool
-from app.ingestion.steps import DEFAULT_PIPELINE
+from app.ingestion.steps import pipeline_for
 from app.llm.errors import QuotaExceeded
 from app.models.base import utc_now
+from app.models.job import ENTITIES_JOB
 from app.services.answer_cache import invalidate_answers_for_document
 
 logger = structlog.get_logger(__name__)
@@ -96,7 +101,7 @@ class IngestionWorker:
         session_factory: async_sessionmaker[AsyncSession],
         pool: ParserPool,
         signal: IngestionSignal,
-        pipeline: Pipeline = DEFAULT_PIPELINE,
+        pipeline: Pipeline | None = None,
         utc_clock: UtcClock = utc_now,
         services: IngestionServices | None = None,
     ) -> None:
@@ -104,7 +109,7 @@ class IngestionWorker:
         self._session_factory = session_factory
         self._pool = pool
         self._signal = signal
-        self._pipeline = pipeline
+        self._pipeline = pipeline if pipeline is not None else pipeline_for(settings)
         self._utc_clock = utc_clock
         self._services = services or IngestionServices(session_factory=session_factory)
         self._connection: aiosqlite.Connection | None = None
@@ -160,6 +165,9 @@ class IngestionWorker:
         return True
 
     async def process(self, job: ClaimedJob) -> None:
+        if job.kind == ENTITIES_JOB:
+            await self.process_entities(job)
+            return
         context = await self._build_context(job)
         if context is None:
             logger.info("ingestion_document_missing", job_id=job.id, document_id=job.document_id)
@@ -182,6 +190,33 @@ class IngestionWorker:
         await mark_done(self._session_factory, job, routing_outcome(context))
         await forget_cached_answers(self._session_factory, job.document_id)
         logger.info("ingestion_job_done", job_id=job.id, document_id=job.document_id)
+
+    def entities_entry(self, job: ClaimedJob, started: float, status: str, **values: Any) -> dict[str, Any]:
+        return {
+            "attempt": job.attempts,
+            "step": "extract_entities",
+            "status": status,
+            "duration_ms": round((time.perf_counter() - started) * 1000),
+            "requests": 0,
+            "at": self._utc_clock().isoformat(),
+            **values,
+        }
+
+    async def process_entities(self, job: ClaimedJob) -> None:
+        started = time.perf_counter()
+        try:
+            detail = await run_entities_job(self._session_factory, self._pool, self._settings, job.document_id)
+        except asyncio.CancelledError:
+            await requeue_entities_job(self._session_factory, job)
+            raise
+        except Exception as error:
+            logger.exception("entities_job_failed", job_id=job.id, document_id=job.document_id)
+            message = f"{type(error).__name__}: {error}"
+            await fail_entities_job(self._session_factory, job, message, self.entities_entry(job, started, "failed", error=message))
+            return
+        await finish_entities_job(self._session_factory, job, self.entities_entry(job, started, "ok", detail=detail))
+        await forget_cached_answers(self._session_factory, job.document_id)
+        logger.info("entities_job_done", job_id=job.id, document_id=job.document_id)
 
     async def _build_context(self, job: ClaimedJob) -> IngestionContext | None:
         document = await load_document(self._session_factory, job.document_id)

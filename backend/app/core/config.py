@@ -117,6 +117,14 @@ class Settings(BaseSettings):
     decision_state_characters: int = Field(default=6000, ge=2500)
     graph_history_messages: int = 20
     hybrid_document_context_characters: int = 3000
+    graph_enabled: bool = False
+    graph_max_hops: int = Field(default=2, ge=1, le=4)
+    graph_normal_slots: int = Field(default=5, ge=1)
+    graph_slots: int = Field(default=3, ge=1)
+    graph_hub_share: float = Field(default=0.1, gt=0.0, le=1.0)
+    graph_hub_min_chunks: int = Field(default=50, ge=1)
+    graph_hint_threshold: Probability = 0.3
+    graph_entity_terms_file: Path | None = None
     cache_enabled: bool = False
     semantic_cache: bool = False
     semantic_cache_threshold: float = 0.92
@@ -149,6 +157,13 @@ class Settings(BaseSettings):
     @classmethod
     def resolve_against_repo_root(cls, value: Path) -> Path:
         return value if value.is_absolute() else (REPO_ROOT / value).resolve()
+
+    @field_validator("graph_entity_terms_file")
+    @classmethod
+    def resolve_terms_file(cls, value: Path | None) -> Path | None:
+        if value is None or value.is_absolute():
+            return value
+        return (REPO_ROOT / value).resolve()
 
     @field_validator("router_models", "answer_models", "github_mcp_args", "github_mcp_tools", mode="before")
     @classmethod

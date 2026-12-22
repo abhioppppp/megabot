@@ -12,6 +12,7 @@ from app.llm.decisions import DecisionGateway
 from app.llm.types import ChatMessage
 from app.schemas.threads import ChatMode, Citation, SqlResultExtra, ToolResultExtra
 from app.services.citations import NumberedSource
+from app.services.graph_retrieval import GraphRetrieval
 from app.services.retrieval import RetrievalService
 
 
@@ -41,10 +42,15 @@ class GraphDependencies:
     settings: Settings
     registry: ToolRegistry
     decisions: DecisionGateway | None = None
+    graph: GraphRetrieval | None = None
 
     def rag(self) -> RagDependencies:
         return RagDependencies(
-            retrieval=self.retrieval, gateway=self.gateway, settings=self.settings, structured=self.structured
+            retrieval=self.retrieval,
+            gateway=self.gateway,
+            settings=self.settings,
+            structured=self.structured,
+            graph=self.graph,
         )
 
     def sql(self) -> SqlDependencies:

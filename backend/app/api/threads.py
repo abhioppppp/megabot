@@ -13,6 +13,7 @@ from app.api.dependencies import (
     CheckpointerDependency,
     CurrentUser,
     DecisionGatewayDependency,
+    GraphRetrievalDependency,
     LLMServicesDependency,
     RetrievalDependency,
     SessionDependency,
@@ -221,6 +222,7 @@ def graph_dependencies(
     settings: SettingsDependency,
     registry: ToolRegistryDependency,
     decisions: DecisionGatewayDependency,
+    graph: GraphRetrievalDependency,
 ) -> GraphDependencies:
     return GraphDependencies(
         gateway=gateway,
@@ -231,6 +233,7 @@ def graph_dependencies(
         settings=settings,
         registry=registry,
         decisions=decisions,
+        graph=graph,
     )
 
 

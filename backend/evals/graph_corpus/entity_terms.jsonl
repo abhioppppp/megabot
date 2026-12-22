@@ -1,0 +1,13 @@
+{"label": "PERSON", "pattern": "Ravi"}
+{"label": "PERSON", "pattern": "Meera"}
+{"label": "PERSON", "pattern": "Kenji Watanabe"}
+{"label": "PRODUCT", "pattern": "Project Atlas"}
+{"label": "PRODUCT", "pattern": "Project Helios"}
+{"label": "PRODUCT", "pattern": "Project Kestrel"}
+{"label": "PRODUCT", "pattern": "Falcon"}
+{"label": "PRODUCT", "pattern": "Cobalt"}
+{"label": "PRODUCT", "pattern": "Lumen"}
+{"label": "ORG", "pattern": "Data Platform team"}
+{"label": "ORG", "pattern": "Nimbus Systems"}
+{"label": "ORG", "pattern": "Keller & Stone"}
+{"label": "EVENT", "pattern": "DataSummit 2026"}
