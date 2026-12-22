@@ -243,3 +243,36 @@ def test_entity_graph_migration_keeps_existing_documents_chunks_and_jobs(setting
         assert connection.execute("SELECT kind, status FROM jobs").fetchone() == ("ingest", "done")
         assert connection.execute("SELECT entities_version FROM documents").fetchone()[0] is None
 
+
+
+def fts_definition(connection: sqlite3.Connection) -> str:
+    return str(connection.execute("SELECT sql FROM sqlite_master WHERE name = 'chunks_fts'").fetchone()[0])
+
+
+def test_porter_migration_rebuilds_the_keyword_index_from_child_chunks(settings: Settings) -> None:
+    upgrade_database(settings, "0009")
+    with open_app_database(settings) as connection:
+        insert_user_and_document(connection)
+        parent_id = insert_parent_chunk(connection, "parent text about supplies")
+        child_id = insert_chunk(connection, "Nimbus supplied the sensors", parent_id)
+        connection.commit()
+        assert fts_matches(connection, "supplies") == []
+
+    upgrade_database(settings)
+
+    with open_app_database(settings) as connection:
+        assert "porter unicode61" in fts_definition(connection)
+        assert fts_matches(connection, "supplies") == [child_id]
+        assert fts_matches(connection, "parent") == []
+        connection.execute("UPDATE chunks SET content = 'Nimbus delivered sensors' WHERE id = ?", (child_id,))
+        assert fts_matches(connection, "supplies") == []
+        assert fts_matches(connection, "delivering") == [child_id]
+        connection.commit()
+
+    downgrade_database(settings, "0009")
+
+    with open_app_database(settings) as connection:
+        assert "porter" not in fts_definition(connection)
+        assert fts_matches(connection, "delivering") == []
+        assert fts_matches(connection, "delivered") == [child_id]
+        assert fts_matches(connection, "parent") == []
