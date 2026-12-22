@@ -6,7 +6,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
-CallKind = Literal["chat", "stream", "embedding"]
+CallKind = Literal["chat", "stream", "embedding", "decision"]
 ERROR_CHARACTERS = 300
 
 

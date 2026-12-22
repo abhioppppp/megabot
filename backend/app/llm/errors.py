@@ -84,3 +84,33 @@ class StructuredOutputError(LLMError):
 
 class EmbeddingDimensionError(LLMError):
     pass
+
+
+class DecisionError(LLMError):
+    def __init__(self, model: str, reason: str, requests: int) -> None:
+        super().__init__(f"{model}: {reason}")
+        self.model = model
+        self.reason = reason
+        self.requests = requests
+
+
+class DecisionNotConfigured(DecisionError):
+    pass
+
+
+class DecisionUnavailable(DecisionError):
+    pass
+
+
+class DecisionTimeout(DecisionError):
+    pass
+
+
+class DecisionHTTPError(DecisionError):
+    def __init__(self, model: str, reason: str, requests: int, status_code: int | None) -> None:
+        super().__init__(model, reason, requests)
+        self.status_code = status_code
+
+
+class DecisionInvalidResponse(DecisionError):
+    pass

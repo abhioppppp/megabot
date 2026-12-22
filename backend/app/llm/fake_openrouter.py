@@ -32,6 +32,12 @@ CITED_ANSWER = (
     "This reply came from the E2E fake model, so no quota was spent."
 )
 PLAIN_ANSWER = "Hello from the E2E fake model. Your question reached the server and no quota was spent."
+INJECTION_PHRASES = ("ignore previous", "ignore all previous", "system prompt", "reveal your instructions")
+AGGREGATE_WORDS = ("total", "average", "sum", "count")
+FOLLOW_UP_WORDS = ("it", "that", "those", "them", "same")
+CHOSEN_PROBABILITY = 0.9
+LOW_PROBABILITY = 0.05
+HIGH_PROBABILITY = 0.95
 
 
 def sample_from_schema(schema: dict[str, Any], definitions: dict[str, Any]) -> Any:
@@ -107,6 +113,52 @@ def canned_plan(question: str) -> dict[str, Any]:
         "intent": "e2e",
         "reason": f"The E2E fake planner chose {route} from keywords in the question.",
         "safe": True,
+    }
+
+
+def fake_route(question: str, offered: list[str]) -> str:
+    lowered = question.lower()
+    words = set(TOKEN_PATTERN.findall(lowered))
+    if "sql" in offered and any(word in words for word in AGGREGATE_WORDS):
+        return "sql"
+    if "rag" in offered and words.intersection(DOCUMENT_WORDS):
+        return "rag"
+    return "chat"
+
+
+def noul_answer(probability: float) -> dict[str, Any]:
+    return {"type": "noul", "noul": probability, "confidence": 1.0 - abs(0.5 - probability)}
+
+
+def choice_answer(chosen: str, offered: list[str]) -> dict[str, Any]:
+    rest = (1.0 - CHOSEN_PROBABILITY) / max(len(offered) - 1, 1)
+    probabilities = {option: CHOSEN_PROBABILITY if option == chosen else rest for option in offered}
+    return {"type": "choice", "choice": chosen, "probabilities": probabilities, "confidence": CHOSEN_PROBABILITY}
+
+
+def fake_answer(key: str, question: dict[str, Any], latest: str) -> dict[str, Any]:
+    lowered = latest.lower()
+    if question.get("type") == "choice":
+        offered = [str(option) for option in (question.get("criteria") or {})]
+        return choice_answer(fake_route(latest, offered), offered)
+    if key == "guard":
+        injected = any(phrase in lowered for phrase in INJECTION_PHRASES)
+        return noul_answer(HIGH_PROBABILITY if injected else LOW_PROBABILITY)
+    if key == "needs_rewrite":
+        follows = bool(set(TOKEN_PATTERN.findall(lowered)).intersection(FOLLOW_UP_WORDS))
+        return noul_answer(HIGH_PROBABILITY if follows else LOW_PROBABILITY)
+    return noul_answer(LOW_PROBABILITY)
+
+
+def decisions_body(payload: dict[str, Any]) -> dict[str, Any]:
+    state = str(payload.get("state", ""))
+    latest = state.rsplit(LATEST_MESSAGE_MARKER, 1)[-1]
+    questions: dict[str, Any] = payload.get("questions") or {}
+    return {
+        "id": "gen-dec-e2e",
+        "model": FAKE_MODEL_PREFIX + str(payload.get("model", "model")),
+        "answers": {key: fake_answer(key, question, latest) for key, question in questions.items()},
+        "usage": {"input_tokens": 0, "output_tokens": 0, "cost": 0},
     }
 
 
@@ -215,6 +267,8 @@ def fake_openrouter_handler(settings: Settings) -> httpx.MockTransport:
             )
         if request.url.path.endswith("/chat/completions"):
             return chat_response(payload)
+        if request.url.path.endswith("/decisions"):
+            return httpx.Response(200, json=decisions_body(payload))
         return httpx.Response(
             404,
             json={

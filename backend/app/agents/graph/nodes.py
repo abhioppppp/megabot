@@ -6,7 +6,8 @@ from langgraph.runtime import Runtime
 from app.agents.graph.critic_loop import AnsweredFromDocuments, review_answer
 from app.agents.graph.runtime import ChatMode, GraphContext, GraphState
 from app.agents.planner.catalog import build_catalog
-from app.agents.planner.planner import decide_plan
+from app.agents.planner.decision import DecisionPlanner
+from app.agents.planner.planner import PlanDecider, decide_plan
 from app.agents.planner.rules import is_small_talk
 from app.agents.planner.schema import (
     Plan,
@@ -101,7 +102,19 @@ def plan_event_data(decision: PlanDecision, mode: ChatMode) -> dict[str, Any]:
         "fallback_used": decision.fallback_used,
         "planner_error": decision.planner_error,
         "chat_requests": decision.chat_requests,
+        "decision": None if decision.decision is None else decision.decision.model_dump(mode="json"),
     }
+
+
+def plan_decider(ctx: GraphContext) -> PlanDecider | None:
+    settings = ctx.deps.settings
+    if settings.planner_mode != "decision" or ctx.deps.decisions is None:
+        return None
+    return DecisionPlanner(ctx.deps.decisions, settings)
+
+
+def multi_hop_hint(decision: PlanDecision) -> float | None:
+    return None if decision.decision is None else decision.decision.multi_hop
 
 
 async def automatic_decision(state: GraphState, ctx: GraphContext) -> PlanDecision:
@@ -122,15 +135,21 @@ async def automatic_decision(state: GraphState, ctx: GraphContext) -> PlanDecisi
         catalog,
         settings.planner_history_messages,
         settings.planner_catalog_characters,
+        plan_decider(ctx),
     )
 
 
-async def   planner_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
+async def planner_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     ctx = runtime.context
     mode = state.get("mode_override", "auto")
     async with trace_step(ctx.run, "planner", {"mode": mode}) as step:
         decision = manual_decision(mode) if mode != "auto" else await automatic_decision(state, ctx)
-        step.record(route=decision.plan.route, source=decision.source, chat_requests=decision.chat_requests)
+        step.record(
+            route=decision.plan.route,
+            source=decision.source,
+            chat_requests=decision.chat_requests,
+            decision_requests=0 if decision.decision is None else decision.decision.requests,
+        )
     await emit_trace(
         ctx.run, TraceEvent(node="plan", status="end", data=plan_event_data(decision, mode), parent_node="planner")
     )
@@ -143,7 +162,7 @@ async def   planner_node(state: GraphState, runtime: Runtime[GraphContext]) -> d
         )
         await emit_trace(ctx.run, skipped)
     ctx.output.route = decision.plan.route if decision.plan.safe else "refused"
-    return {"plan": decision.model_dump(mode="json")}
+    return {"plan": decision.model_dump(mode="json"), "multi_hop_hint": multi_hop_hint(decision)}
 
 
 def rag_context(ctx: GraphContext, parts: list[str]) -> RagContext:

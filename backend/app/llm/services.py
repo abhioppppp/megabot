@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.llm.attempts import FallbackRunner
 from app.llm.circuit_breaker import CircuitBreakerRegistry
+from app.llm.decisions import DecisionClient
 from app.llm.embeddings import EmbeddingClient
 from app.llm.gateway import LLMGateway
 from app.llm.http_client import build_openrouter_client
@@ -27,6 +28,7 @@ class LLMServices:
     breakers: CircuitBreakerRegistry
     gateway: LLMGateway
     embeddings: EmbeddingClient
+    decisions: DecisionClient
 
     async def close(self) -> None:
         await self.http_client.aclose()
@@ -68,4 +70,5 @@ def build_llm_services(
         breakers=breakers,
         gateway=LLMGateway(settings, client, runner, breakers),
         embeddings=EmbeddingClient(settings, client, runner, session_factory),
+        decisions=DecisionClient(settings, client, quota, breakers),
     )

@@ -1,3 +1,4 @@
+import { decisionFromData, type DecisionView } from '@/features/trace/decisionView'
 import type { TraceStep } from '@/features/trace/traceSteps'
 
 export type PlanRoute = 'chat' | 'rag' | 'sql' | 'hybrid' | 'tool' | 'refused'
@@ -22,6 +23,7 @@ export interface PlanView {
   plannerError: string | null
   documentsFirst: boolean
   toolName: string | null
+  decision: DecisionView | null
 }
 
 const PART_ORDER: readonly PlanPart[] = ['documents', 'data', 'tool']
@@ -85,6 +87,7 @@ export function planFromData(data: Record<string, unknown>): PlanView | null {
     plannerError: typeof data.planner_error === 'string' ? data.planner_error : null,
     documentsFirst: plan.documents_first === true,
     toolName: typeof toolCall.tool === 'string' ? toolCall.tool : null,
+    decision: decisionFromData(data.decision),
   }
 }
 

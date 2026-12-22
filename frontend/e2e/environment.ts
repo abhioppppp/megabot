@@ -25,6 +25,8 @@ export const BACKEND_ENV: Record<string, string> = {
   ROUTER_MODELS: 'e2e/router-model',
   ANSWER_MODELS: 'e2e/answer-model',
   EMBEDDING_MODEL: 'e2e/embedding-model',
+  PLANNER_MODE: 'decision',
+  DECISION_MODEL: 'e2e/decision-model:free',
   EMBEDDING_DIM: '1024',
   DAILY_LIMIT: '1000',
   REQUESTS_PER_MINUTE: '1000',

@@ -98,6 +98,7 @@ def turn_input(question: str, thread_id: str, user_id: str, mode: ChatMode) -> G
         "answer": "",
         "answered": False,
         "errors": [],
+        "multi_hop_hint": None,
     }
 
 

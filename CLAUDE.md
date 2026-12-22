@@ -21,6 +21,7 @@ A chat platform. A user uploads documents; the system decides whether each docum
 - sqlglot for SQL validation
 - pymupdf for PDF parsing (Docling optional)
 - pandas/openpyxl for tables
+- spaCy (en_core_web_sm) for local entity extraction, no LLM calls
 
 ### Database
 SQLite in WAL mode, three files under `data/`:
@@ -33,6 +34,7 @@ The sqlite-vec extension is loaded on every connection; startup fails loudly if 
 ### LLM and embeddings
 - OpenRouter only, free models (ids ending in `:free`), through the OpenAI-compatible API.
 - Model ids live in config, never hardcoded.
+- Decision models use the OpenRouter Decisions API, not chat completions. Free models only, ids in config.
 
 ### Runtime
 - NO Docker, NO Celery, NO Redis, NO external database server.
@@ -43,7 +45,7 @@ The sqlite-vec extension is loaded on every connection; startup fails loudly if 
 - **Rate limits.** OpenRouter free quota is 20 requests/minute and 50 requests/day (1000/day if the account bought $10 of credits). All free models share it. Embedding calls count too. Design every feature to minimize LLM and embedding calls:
   - batch embeddings
   - cache embeddings by content hash
-  - merge guard + rewrite + planning into one structured call
+  - merge guard + routing + hints into one decision request; call the LLM planner only for query rewrites, low confidence, uncertain guard or failure
   - make optional LLM steps opt-in via config flags
 - **No native tool calling by default.** Not every free model supports tool calling. Use structured JSON output with Pydantic validation and retry, not native tool calling, unless a config flag says the model supports it.
 - **One embedding model per vector index.** Store model name and dimension on the index record and in the `vec0` table definition. Never mix vectors from different models.
@@ -83,6 +85,9 @@ Fill in as they come to exist.
 - Backend tests (inside `backend`): `uv run pytest`
 - Backend lint and types (inside `backend`): `uv run ruff check app tests`, `uv run mypy`
 - List free OpenRouter models (inside `backend`): `uv run python -m app.scripts.list_free_models`
+- List free decision models, no quota (inside `backend`): `uv run python -m app.scripts.list_decision_models`
+- Evaluate the planning step, uses quota (inside `backend`): `uv run python -m app.scripts.eval_planner run --planner llm --yes --limit 20` (or `--planner decision`); progress is saved under `data/evals` and the same command resumes
+- Report or rescore saved planner runs, no quota (inside `backend`): `uv run python -m app.scripts.eval_planner report ..\data\evals\planner-llm.jsonl ..\data\evals\planner-decision.jsonl`, `uv run python -m app.scripts.eval_planner rescore ..\data\evals\planner-decision.jsonl --llm-run ..\data\evals\planner-llm.jsonl --confidence 0.8`
 - Smoke test real LLM calls, uses quota (inside `backend`): `uv run python -m app.scripts.smoke_llm --yes`
 - Smoke test prompt injection against a real model, uses 1 or 2 requests (inside `backend`): `uv run python -m app.scripts.smoke_injection --yes`
 - Frontend (inside `frontend`): `npm run lint`, `npm run build`, `npm run test` (Vitest; run it from a path with an uppercase drive letter, e.g. `Set-Location D:\megabotproject\frontend`, or Vitest loads twice and fails)

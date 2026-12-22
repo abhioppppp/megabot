@@ -103,8 +103,12 @@ def fallback_route(question: str, catalog: PlannerCatalog) -> Plan:
     )
 
 
-def tool_problem(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> str | None:
+def tool_problem(
+    plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry, tool_chosen_later: bool = False
+) -> str | None:
     call = plan.tool_call
+    if call is None and tool_chosen_later and catalog.has_tools:
+        return None
     if call is None:
         return "the plan asked for a tool but gave no tool_call"
     if call.tool not in catalog.tool_names():
@@ -116,13 +120,15 @@ def tool_problem(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) ->
     return None
 
 
-def part_problem(part: PlanPart, plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> str | None:
+def part_problem(
+    part: PlanPart, plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry, tool_chosen_later: bool = False
+) -> str | None:
     if part == "documents" and not catalog.has_documents:
         return "you have no searchable documents"
     if part == "data" and not catalog.has_tables:
         return "you have no data tables"
     if part == "tool":
-        return tool_problem(plan, catalog, registry)
+        return tool_problem(plan, catalog, registry, tool_chosen_later)
     return None
 
 
@@ -134,11 +140,13 @@ def collapsed_route(parts: list[PlanPart]) -> PlanRoute:
     return "hybrid"
 
 
-def sanitize(plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry) -> tuple[Plan, list[DroppedPart]]:
+def sanitize(
+    plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry, tool_chosen_later: bool = False
+) -> tuple[Plan, list[DroppedPart]]:
     kept: list[PlanPart] = []
     dropped: list[DroppedPart] = []
     for part in plan.parts():
-        problem = part_problem(part, plan, catalog, registry)
+        problem = part_problem(part, plan, catalog, registry, tool_chosen_later)
         if problem is None:
             kept.append(part)
         else:

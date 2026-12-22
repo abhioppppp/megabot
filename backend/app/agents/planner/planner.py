@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Protocol
 
 from app.agents.planner.catalog import PlannerCatalog, render_catalog
 from app.agents.planner.rules import (
@@ -7,7 +8,7 @@ from app.agents.planner.rules import (
     sanitize,
     steer_to_documents,
 )
-from app.agents.planner.schema import Plan, PlanDecision
+from app.agents.planner.schema import DecisionAttempt, Plan, PlanDecision
 from app.agents.rag import StructuredGateway
 from app.agents.tools.registry import ToolRegistry
 from app.llm.errors import AllModelsFailed, StructuredOutputError
@@ -16,6 +17,14 @@ from app.llm.types import ChatMessage, Tier
 PLANNER_TIER: Tier = "router"
 HISTORY_MESSAGE_CHARACTERS = 400
 MAX_EXAMPLES_PER_TOOL = 3
+
+
+
+class PlanDecider(Protocol):
+    async def attempt(
+        self, question: str, history: Sequence[ChatMessage], catalog: PlannerCatalog
+    ) -> DecisionAttempt: ...
+
 
 ROUTE_GUIDE = (
     "Routes:\n"
@@ -114,6 +123,22 @@ async def call_planner(
     return PlanDecision(plan=result.value, source="planner", chat_requests=len(result.calls))
 
 
+async def plan_with_decider(
+    decider: PlanDecider,
+    gateway: StructuredGateway,
+    question: str,
+    history: Sequence[ChatMessage],
+    catalog: PlannerCatalog,
+    history_limit: int,
+    max_characters: int,
+) -> PlanDecision:
+    attempt = await decider.attempt(question, history, catalog)
+    if attempt.plan is not None:
+        return PlanDecision(plan=attempt.plan, source="decision", chat_requests=0, decision=attempt.summary)
+    fallback = await call_planner(gateway, question, history, catalog, history_limit, max_characters)
+    return fallback.model_copy(update={"decision": attempt.summary})
+
+
 async def decide_plan(
     gateway: StructuredGateway,
     registry: ToolRegistry,
@@ -122,14 +147,18 @@ async def decide_plan(
     catalog: PlannerCatalog,
     history_limit: int,
     max_characters: int,
+    decider: PlanDecider | None = None,
 ) -> PlanDecision:
     early = pre_route(question, catalog)
     if early is not None:
         return early
-    decision = await call_planner(gateway, question, history, catalog, history_limit, max_characters)
+    if decider is None:
+        decision = await call_planner(gateway, question, history, catalog, history_limit, max_characters)
+    else:
+        decision = await plan_with_decider(decider, gateway, question, history, catalog, history_limit, max_characters)
     if not decision.plan.safe:
         return decision
     steered = steer_to_documents(decision.plan, question, catalog)
     plan = steered if steered is not None else decision.plan
-    cleaned, dropped = sanitize(plan, catalog, registry)
+    cleaned, dropped = sanitize(plan, catalog, registry, tool_chosen_later=decision.source == "decision")
     return decision.model_copy(update={"plan": cleaned, "dropped": dropped})

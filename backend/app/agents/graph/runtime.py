@@ -8,6 +8,7 @@ from app.agents.sql import PlannerGateway, SqlDependencies
 from app.agents.tools.registry import ToolRegistry
 from app.agents.trace import TraceEmitter
 from app.core.config import Settings
+from app.llm.decisions import DecisionGateway
 from app.llm.types import ChatMessage
 from app.schemas.threads import ChatMode, Citation, SqlResultExtra, ToolResultExtra
 from app.services.citations import NumberedSource
@@ -27,6 +28,7 @@ class GraphState(TypedDict, total=False):
     answered: bool
     errors: list[dict[str, str]]
     history: list[ChatMessage]
+    multi_hop_hint: float | None
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,7 @@ class GraphDependencies:
     session_factory: async_sessionmaker[AsyncSession]
     settings: Settings
     registry: ToolRegistry
+    decisions: DecisionGateway | None = None
 
     def rag(self) -> RagDependencies:
         return RagDependencies(

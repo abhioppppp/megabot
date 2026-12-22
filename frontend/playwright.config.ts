@@ -33,7 +33,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'uv run alembic upgrade head && uv run uvicorn app.main:app --port 8078',
+      command: 'uv run python -m app.scripts.reset_e2e_data && uv run alembic upgrade head && uv run uvicorn app.main:app --port 8078',
       cwd: BACKEND_DIR,
       env: BACKEND_ENV,
       url: `${API_URL}/health`,

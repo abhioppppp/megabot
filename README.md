@@ -341,6 +341,14 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `PLANNER_HISTORY_MESSAGES` | Earlier messages the planner sees when rewriting a follow-up, default 6 |
 | `PLANNER_CATALOG_CHARACTERS` | Size cap for the documents, tables and tools summary in the planner prompt, default 4000 |
 | `PLANNER_COLUMNS_PER_TABLE` | Columns listed per table in that summary before "+N more", default 12 |
+| `PLANNER_MODE` | `llm` (default) plans every message with one chat call. `decision` asks a decision model first (one request answering guard, agent, needs_rewrite and multi_hop) and calls the LLM planner only for rewrites, low confidence, an uncertain guard or a failure |
+| `DECISION_MODEL` | Free decision model id ending in `:free`, required when `PLANNER_MODE=decision`. List them with `uv run python -m app.scripts.list_decision_models` |
+| `DECISION_CONFIDENCE_THRESHOLD` | Lowest probability of the chosen agent that skips the LLM planner, default 0.7 |
+| `DECISION_TIMEOUT_SECONDS` | Time limit for one decision request before the LLM planner takes over, default 10 |
+| `DECISION_GUARD_ALLOW_THRESHOLD` | Injection probability at or below which a message is treated as safe, default 0.2 |
+| `DECISION_GUARD_BLOCK_THRESHOLD` | Injection probability at or above which a message is refused without the LLM planner, default 0.8. Values in between call the LLM planner |
+| `DECISION_REWRITE_THRESHOLD` | needs_rewrite probability at or above which the LLM planner rewrites the question, default 0.5 |
+| `DECISION_STATE_CHARACTERS` | Size cap for the documents, tables, recent turns and message sent to the decision model, default 6000, minimum 2500. The message is never cut: if it does not fit (with 1500 characters kept for context), the decision is skipped and the LLM planner runs |
 | `GRAPH_HISTORY_MESSAGES` | Messages kept in each thread's checkpointed state, default 20 |
 | `HYBRID_DOCUMENT_CONTEXT_CHARACTERS` | Passage text passed to the SQL prompt when documents come first, default 3000 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |

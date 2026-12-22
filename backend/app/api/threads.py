@@ -12,6 +12,7 @@ from app.api.dependencies import (
     ChatRateLimit,
     CheckpointerDependency,
     CurrentUser,
+    DecisionGatewayDependency,
     LLMServicesDependency,
     RetrievalDependency,
     SessionDependency,
@@ -219,6 +220,7 @@ def graph_dependencies(
     session_factory: SessionFactoryDependency,
     settings: SettingsDependency,
     registry: ToolRegistryDependency,
+    decisions: DecisionGatewayDependency,
 ) -> GraphDependencies:
     return GraphDependencies(
         gateway=gateway,
@@ -228,6 +230,7 @@ def graph_dependencies(
         session_factory=session_factory,
         settings=settings,
         registry=registry,
+        decisions=decisions,
     )
 
 

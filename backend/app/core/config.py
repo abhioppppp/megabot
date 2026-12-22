@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -25,6 +25,8 @@ ModelList = Annotated[list[str], NoDecode]
 
 ParserBackend = Literal["pymupdf", "docling"]
 CriticRetryStrategy = Literal["stricter_prompt", "deeper_retrieval"]
+PlannerMode = Literal["llm", "decision"]
+Probability = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class Settings(BaseSettings):
@@ -105,6 +107,14 @@ class Settings(BaseSettings):
     planner_history_messages: int = 6
     planner_catalog_characters: int = 4000
     planner_columns_per_table: int = 12
+    planner_mode: PlannerMode = "llm"
+    decision_model: str = ""
+    decision_confidence_threshold: Probability = 0.7
+    decision_timeout_seconds: float = Field(default=10.0, gt=0)
+    decision_guard_allow_threshold: Probability = 0.2
+    decision_guard_block_threshold: Probability = 0.8
+    decision_rewrite_threshold: Probability = 0.5
+    decision_state_characters: int = Field(default=6000, ge=2500)
     graph_history_messages: int = 20
     hybrid_document_context_characters: int = 3000
     cache_enabled: bool = False

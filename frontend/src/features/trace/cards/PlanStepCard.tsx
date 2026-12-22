@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+
+import { DecisionFacts } from '@/features/trace/cards/DecisionFacts'
 import { Badge, Facts, StepCardFrame } from '@/features/trace/cards/StepCardFrame'
 import type { PlanView } from '@/features/trace/planView'
 import type { TraceStep } from '@/features/trace/traceSteps'
@@ -8,6 +11,7 @@ const SOURCE_LABEL: Record<string, string> = {
   rules: 'rules (no model call)',
   manual: 'your chosen mode',
   fallback: 'fallback rules',
+  decision: 'decision model',
 }
 
 export function PlanStepCard({ step, planner, plan }: { step: TraceStep; planner: TraceStep | null; plan: PlanView }) {
@@ -54,6 +58,7 @@ export function PlanStepCard({ step, planner, plan }: { step: TraceStep; planner
               </ul>
             ),
           ],
+          ...(plan.decision !== null ? ([['Decision', <DecisionFacts key="decision" decision={plan.decision} />]] as [string, ReactNode][]) : []),
           ...(plan.fallbackUsed ? ([['Fallback', plan.plannerError ?? 'planner reply was unusable']] as [string, string][]) : []),
         ]}
       />
