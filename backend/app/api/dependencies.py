@@ -15,6 +15,7 @@ from app.core.rate_limit import RateLimits, SlidingWindowLimiter
 from app.core.security import InvalidTokenError, read_user_id_from_token
 from app.db.session import get_session
 from app.ingestion.worker import IngestionSignal
+from app.llm.decisions import DecisionGateway
 from app.llm.services import LLMServices
 from app.models import User
 from app.services.auth import find_user_by_id
@@ -48,6 +49,10 @@ def get_sql_planner(request: Request) -> PlannerGateway:
 
 def get_structured_gateway(request: Request) -> StructuredGateway:
     return request.app.state.llm_services.gateway
+
+
+def get_decision_gateway(request: Request) -> DecisionGateway:
+    return request.app.state.llm_services.decisions
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:
@@ -92,6 +97,7 @@ ActiveRunsDependency = Annotated[ActiveRuns, Depends(get_active_runs)]
 RetrievalDependency = Annotated[RetrievalService, Depends(get_retrieval_service)]
 SqlPlannerDependency = Annotated[PlannerGateway, Depends(get_sql_planner)]
 StructuredGatewayDependency = Annotated[StructuredGateway, Depends(get_structured_gateway)]
+DecisionGatewayDependency = Annotated[DecisionGateway, Depends(get_decision_gateway)]
 ToolRegistryDependency = Annotated[ToolRegistry, Depends(get_tool_registry)]
 ToolServicesDependency = Annotated[ToolServices, Depends(get_tool_services)]
 ChatGraphDependency = Annotated[ChatGraph, Depends(get_chat_graph)]

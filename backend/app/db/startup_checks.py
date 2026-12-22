@@ -49,6 +49,27 @@ def ensure_embedding_model(settings: Settings) -> None:
         raise StartupCheckError("EMBEDDING_DIM and EMBED_BATCH_SIZE must be positive")
 
 
+FREE_MODEL_SUFFIX = ":free"
+
+
+def ensure_decision_model(settings: Settings) -> None:
+    if settings.planner_mode != "decision":
+        return
+    if not settings.decision_model:
+        raise StartupCheckError(
+            "PLANNER_MODE is decision but DECISION_MODEL is empty. Set a free decision model in .env "
+            "(list them with: uv run python -m app.scripts.list_decision_models) or set PLANNER_MODE=llm."
+        )
+    if not settings.decision_model.endswith(FREE_MODEL_SUFFIX):
+        raise StartupCheckError(
+            f"DECISION_MODEL is {settings.decision_model!r}. Only free models (ids ending in ':free') are allowed."
+        )
+    if settings.decision_guard_allow_threshold >= settings.decision_guard_block_threshold:
+        raise StartupCheckError(
+            "DECISION_GUARD_ALLOW_THRESHOLD must be lower than DECISION_GUARD_BLOCK_THRESHOLD."
+        )
+
+
 async def ensure_schema_is_current(engine: AsyncEngine, settings: Settings) -> None:
     expected = head_revision(settings)
     actual = await current_revision(engine)
@@ -116,6 +137,7 @@ async def run_startup_checks(
     ensure_jwt_secret(settings)
     ensure_google_client_id(settings)
     ensure_embedding_model(settings)
+    ensure_decision_model(settings)
     await ensure_vector_extension(engine)
     await ensure_schema_is_current(engine, settings)
     await ensure_vector_table_dimension(engine, settings)

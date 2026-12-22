@@ -66,3 +66,31 @@ def test_startup_accepts_matching_embedding_model(tmp_path: Path) -> None:
     start_app(settings)
 
     start_app(settings)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"decision_model": ""}, "DECISION_MODEL is empty"),
+        ({"decision_model": "vendor/paid-decider"}, "Only free models"),
+        (
+            {"decision_model": "vendor/decider:free", "decision_guard_allow_threshold": 0.9},
+            "DECISION_GUARD_ALLOW_THRESHOLD",
+        ),
+    ],
+)
+def test_startup_refuses_a_bad_decision_planner_setup(
+    tmp_path: Path, overrides: dict[str, object], message: str
+) -> None:
+    settings = build_test_settings(tmp_path / "data", planner_mode="decision", **overrides)
+    upgrade_database(settings)
+
+    with pytest.raises(StartupCheckError, match=message):
+        start_app(settings)
+
+
+def test_llm_mode_needs_no_decision_model(tmp_path: Path) -> None:
+    settings = build_test_settings(tmp_path / "data", planner_mode="llm", decision_model="")
+    upgrade_database(settings)
+
+    start_app(settings)
