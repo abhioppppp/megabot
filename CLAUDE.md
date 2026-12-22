@@ -89,7 +89,8 @@ Fill in as they come to exist.
 - Evaluate the planning step, uses quota (inside `backend`): `uv run python -m app.scripts.eval_planner run --planner llm --yes --limit 20` (or `--planner decision`); progress is saved under `data/evals` and the same command resumes
 - Report or rescore saved planner runs, no quota (inside `backend`): `uv run python -m app.scripts.eval_planner report ..\data\evals\planner-llm.jsonl ..\data\evals\planner-decision.jsonl`, `uv run python -m app.scripts.eval_planner rescore ..\data\evals\planner-decision.jsonl --llm-run ..\data\evals\planner-llm.jsonl --confidence 0.8`
 - Queue entity extraction for existing documents, needs `GRAPH_ENABLED=true` and the latest migration (inside `backend`): `uv run python -m app.scripts.backfill_entities`
-- Evaluate graph retrieval offline, no quota (inside `backend`): `uv run python -m app.scripts.eval_graph`; test databases and the report go to `data/evals/graph`
+- Evaluate graph retrieval offline, no quota (inside `backend`): `uv run python -m app.scripts.eval_graph`; compares normal top 8, normal top 11 and graph on the original and the held-out questions; test databases and the report go to `data/evals/graph`
+- Same evaluation with real embeddings, uses quota (inside `backend`): `uv run python -m app.scripts.eval_graph --real-embeddings --yes`; prints the request count first and saves vectors in `data/evals/graph/embedding-cache` for reuse
 - Smoke test real LLM calls, uses quota (inside `backend`): `uv run python -m app.scripts.smoke_llm --yes`
 - Smoke test prompt injection against a real model, uses 1 or 2 requests (inside `backend`): `uv run python -m app.scripts.smoke_injection --yes`
 - Frontend (inside `frontend`): `npm run lint`, `npm run build`, `npm run test` (Vitest; run it from a path with an uppercase drive letter, e.g. `Set-Location D:\megabotproject\frontend`, or Vitest loads twice and fails)

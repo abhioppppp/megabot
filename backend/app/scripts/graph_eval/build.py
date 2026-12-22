@@ -12,11 +12,7 @@ from app.core.config import REPO_ROOT, Settings
 from app.db.migrations import upgrade_database
 from app.ingestion.entities import refresh_document_entities
 from app.scripts.graph_eval.corpus import GraphCorpus
-from app.scripts.graph_eval.embedding import (
-    HASHED_DIMENSION,
-    HASHED_MODEL,
-    hashed_vector,
-)
+from app.scripts.graph_eval.embedding import VectorSource
 from app.services.entity_terms import load_entity_terms
 
 EVAL_ROOT = REPO_ROOT / "data" / "evals" / "graph"
@@ -54,15 +50,15 @@ def fresh_directory(directory: Path) -> Path:
     return directory
 
 
-def eval_settings(data_dir: Path, terms_file: Path | None) -> Settings:
+def eval_settings(data_dir: Path, terms_file: Path | None, vectors: VectorSource) -> Settings:
     values: dict[str, Any] = {
         "_env_file": None,
         "data_dir": data_dir,
         "openrouter_api_key": "",
         "router_models": [],
         "answer_models": [],
-        "embedding_model": HASHED_MODEL,
-        "embedding_dim": HASHED_DIMENSION,
+        "embedding_model": vectors.model,
+        "embedding_dim": vectors.dimension,
         "planner_mode": "llm",
         "cache_enabled": False,
         "rerank_with_llm": False,
@@ -93,7 +89,7 @@ def insert_chunk(connection: sqlite3.Connection, document_id: str, text: str, pa
     return cursor.lastrowid
 
 
-def write_corpus(settings: Settings, corpus: GraphCorpus) -> dict[int, str]:
+def write_corpus(settings: Settings, corpus: GraphCorpus, vectors: VectorSource) -> dict[int, str]:
     passage_of_chunk: dict[int, str] = {}
     connection = open_connection(settings)
     try:
@@ -112,7 +108,7 @@ def write_corpus(settings: Settings, corpus: GraphCorpus) -> dict[int, str]:
                 child = insert_chunk(connection, document.id, passage.text, parent, ordinal)
                 connection.execute(
                     "INSERT INTO chunk_vectors (chunk_id, user_id, document_id, embedding) VALUES (?, ?, ?, ?)",
-                    (child, EVAL_USER, document.id, sqlite_vec.serialize_float32(hashed_vector(passage.text))),
+                    (child, EVAL_USER, document.id, sqlite_vec.serialize_float32(vectors.vector_for(passage.text))),
                 )
                 passage_of_chunk[parent] = passage.id
                 passage_of_chunk[child] = passage.id
@@ -130,7 +126,9 @@ async def extract_entities(
         await refresh_document_entities(session_factory, InProcessPool(), terms, document.id, EVAL_USER)
 
 
-def build_database(directory: Path, terms_file: Path | None, corpus: GraphCorpus) -> BuiltCorpus:
-    settings = eval_settings(fresh_directory(directory), terms_file)
+def build_database(
+    directory: Path, terms_file: Path | None, corpus: GraphCorpus, vectors: VectorSource
+) -> BuiltCorpus:
+    settings = eval_settings(fresh_directory(directory), terms_file, vectors)
     upgrade_database(settings)
-    return BuiltCorpus(settings=settings, passage_of_chunk=write_corpus(settings, corpus))
+    return BuiltCorpus(settings=settings, passage_of_chunk=write_corpus(settings, corpus, vectors))

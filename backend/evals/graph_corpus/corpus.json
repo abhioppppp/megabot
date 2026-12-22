@@ -116,6 +116,26 @@
     "graph-07": {"needed": ["dir-04", "brd-03"]},
     "graph-08": {"needed": ["dir-06", "dir-15"]},
     "graph-09": {"needed": ["atl-10", "atl-11"]},
-    "graph-10": {"needed": ["dir-01", "atl-02", "inc-05"]}
+    "graph-10": {"needed": ["dir-01", "atl-02", "inc-05"]},
+    "held-01": {"needed": ["atl-03", "ven-02"]},
+    "held-02": {"needed": ["atl-09", "inc-05"]},
+    "held-03": {"needed": ["inc-08", "atl-11"]},
+    "held-04": {"needed": ["dir-03", "dir-02"]},
+    "held-05": {"needed": ["atl-08", "inc-04"]},
+    "held-06": {"needed": ["atl-04", "ven-04"]},
+    "held-07": {"needed": ["ven-03", "ven-08", "dir-05"]},
+    "held-08": {"needed": ["ven-01", "ven-05"]},
+    "held-09": {"needed": ["atl-10", "dir-07"]},
+    "held-10": {"needed": ["atl-10", "cus-05"]},
+    "held-11": {"needed": ["atl-03", "brd-04"]},
+    "held-12": {"needed": ["atl-11", "cus-03"]},
+    "held-13": {"needed": ["atl-09", "inc-10"]},
+    "held-14": {"needed": ["inc-05", "dir-08"]},
+    "held-15": {"needed": ["dir-12"]},
+    "held-16": {"needed": ["ven-05"]},
+    "held-17": {"needed": ["inc-08"]},
+    "held-18": {"needed": ["atl-12"]},
+    "held-19": {"needed": ["cus-08"]},
+    "held-20": {"needed": ["brd-02"]}
   }
 }

@@ -9,10 +9,13 @@ from app.core.config import Settings
 from app.llm.types import ChatMessage, Tier
 from app.scripts.graph_eval.build import EVAL_USER, BuiltCorpus
 from app.scripts.graph_eval.corpus import GraphCorpus
-from app.scripts.graph_eval.embedding import HashedEmbedder
+from app.scripts.graph_eval.embedding import VectorSource
 from app.scripts.planner_eval.dataset import EvalQuestion
 from app.services.graph_retrieval import GraphRetrieval
 from app.services.retrieval import RetrievalService
+
+NORMAL_TOP_N = 8
+WIDER_TOP_N = 11
 
 
 class NoAnswers:
@@ -49,16 +52,39 @@ class ModeResult:
 class QuestionResult:
     id: str
     question: str
+    multi_hop: bool
     needed: list[str]
     normal: ModeResult
+    wider: ModeResult
     graph: ModeResult
+
+    @property
+    def lost(self) -> list[str]:
+        return [passage for passage in self.normal.found if passage not in self.graph.found]
+
+
+@dataclass(frozen=True)
+class EvalModes:
+    normal: dict[str, Any]
+    wider: dict[str, Any]
+    graph: dict[str, Any]
+
+
+DEFAULT_MODES = EvalModes(
+    normal={"graph_enabled": False, "rag_top_n": NORMAL_TOP_N},
+    wider={"graph_enabled": False, "rag_top_n": WIDER_TOP_N},
+    graph={"graph_enabled": True, "rag_top_n": NORMAL_TOP_N},
+)
 
 
 def rag_context(
-    settings: Settings, session_factory: async_sessionmaker[AsyncSession], collector: TraceCollector
+    settings: Settings,
+    session_factory: async_sessionmaker[AsyncSession],
+    vectors: VectorSource,
+    collector: TraceCollector,
 ) -> RagContext:
     deps = RagDependencies(
-        retrieval=RetrievalService(session_factory, HashedEmbedder(), settings.rag_max_vector_distance),
+        retrieval=RetrievalService(session_factory, vectors, settings.rag_max_vector_distance),
         gateway=NoAnswers(),
         settings=settings,
         graph=GraphRetrieval(session_factory),
@@ -69,13 +95,15 @@ def rag_context(
 async def run_mode(
     built: BuiltCorpus,
     session_factory: async_sessionmaker[AsyncSession],
+    vectors: VectorSource,
     question: EvalQuestion,
     needed: list[str],
-    graph_enabled: bool,
+    overrides: dict[str, Any],
 ) -> ModeResult:
-    settings = built.settings.model_copy(update={"graph_enabled": graph_enabled})
+    settings = built.settings.model_copy(update=overrides)
     collector = TraceCollector()
-    state = await gather_sources(rag_context(settings, session_factory, collector), question.question, EVAL_USER, None)
+    context_for_run = rag_context(settings, session_factory, vectors, collector)
+    state = await gather_sources(context_for_run, question.question, EVAL_USER, None)
     context = [built.passage_of_chunk.get(source.chunk_id, f"chunk-{source.chunk_id}") for source in state.sources]
     decision = collector.ends.get("decide_retrieval", {})
     retrieval = collector.ends.get("retrieval", {})
@@ -89,7 +117,7 @@ async def run_mode(
         found=[passage for passage in needed if passage in context],
         vector_hits=int(retrieval.get("vector_hits", 0)),
         keyword_hits=int(retrieval.get("keyword_hits", 0)),
-        decision=str(decision.get("decision", "off" if not graph_enabled else "none")),
+        decision=str(decision.get("decision", "none" if settings.graph_enabled else "off")),
         reason=str(decision.get("reason", state.no_sources_reason or "")),
         entities=list(decision.get("entities", [])),
         hubs=list(decision.get("hubs", [])),
@@ -100,13 +128,26 @@ async def run_mode(
 async def evaluate(
     built: BuiltCorpus,
     session_factory: async_sessionmaker[AsyncSession],
+    vectors: VectorSource,
     corpus: GraphCorpus,
     questions: Sequence[EvalQuestion],
+    modes: EvalModes = DEFAULT_MODES,
 ) -> list[QuestionResult]:
     results: list[QuestionResult] = []
     for question in questions:
         needed = corpus.expectations[question.id].needed
-        normal = await run_mode(built, session_factory, question, needed, graph_enabled=False)
-        graph = await run_mode(built, session_factory, question, needed, graph_enabled=True)
-        results.append(QuestionResult(question.id, question.question, needed, normal, graph))
+        normal = await run_mode(built, session_factory, vectors, question, needed, modes.normal)
+        wider = await run_mode(built, session_factory, vectors, question, needed, modes.wider)
+        graph = await run_mode(built, session_factory, vectors, question, needed, modes.graph)
+        results.append(
+            QuestionResult(
+                id=question.id,
+                question=question.question,
+                multi_hop=question.expected_multi_hop,
+                needed=needed,
+                normal=normal,
+                wider=wider,
+                graph=graph,
+            )
+        )
     return results
