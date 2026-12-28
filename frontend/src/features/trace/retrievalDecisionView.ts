@@ -1,11 +1,12 @@
 export type RetrievalMode = 'normal' | 'graph'
+export type PathOrigin = 'question' | 'found_passage'
 
 export interface GraphCandidateView {
   chunkId: number
   hop: number
   path: string[]
-  linksFoundChunk: boolean
-  fusedRank: number | null
+  pathFrom: PathOrigin | null
+  score: number | null
   chosen: boolean
   filename: string | null
 }
@@ -17,12 +18,12 @@ export interface RetrievalDecisionView {
   hint: number | null
   threshold: number | null
   entities: string[]
-  hubs: string[]
+  shortNames: string[]
+  seedPassages: number
   candidates: GraphCandidateView[]
   candidateCount: number
   normalSlots: number | null
   graphSlotsUsed: number
-  graphSlotsReturned: number
 }
 
 export const PATH_SEPARATOR = ' → '
@@ -70,8 +71,8 @@ function readCandidate(value: unknown, filenames: Map<number, string>): GraphCan
       chunkId,
       hop,
       path: asTexts(record.path),
-      linksFoundChunk: record.links_found_chunk === true,
-      fusedRank: asNumber(record.fused_rank),
+      pathFrom: record.path_from === 'question' || record.path_from === 'found_passage' ? record.path_from : null,
+      score: asNumber(record.score),
       chosen: record.chosen === true,
       filename: filenames.get(chunkId) ?? null,
     },
@@ -94,12 +95,12 @@ export function retrievalDecisionFromData(
     hint: asNumber(data.hint),
     threshold: asNumber(data.threshold),
     entities: asTexts(data.entities),
-    hubs: asTexts(data.hubs),
+    shortNames: asTexts(data.short_names),
+    seedPassages: asNumber(data.seed_passages) ?? 0,
     candidates,
     candidateCount: asNumber(data.candidate_count) ?? candidates.length,
     normalSlots: asNumber(data.normal_slots),
     graphSlotsUsed: asNumber(data.graph_slots_used) ?? 0,
-    graphSlotsReturned: asNumber(data.graph_slots_returned) ?? 0,
   }
 }
 
@@ -117,4 +118,8 @@ export function hintText(view: RetrievalDecisionView): string {
   }
   const threshold = view.threshold === null ? '' : ` (threshold ${Math.round(view.threshold * 100)}%)`
   return `${Math.round(view.hint * 100)}%${threshold}`
+}
+
+export function scoreText(score: number | null): string | null {
+  return score === null ? null : `score ${score.toFixed(4)}`
 }

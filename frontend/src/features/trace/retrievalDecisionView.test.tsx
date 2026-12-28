@@ -17,19 +17,19 @@ function graphDecision(extra: Record<string, unknown> = {}): Record<string, unkn
   return {
     decision: 'graph',
     reason: 'graph_found_chunks',
-    reason_text: "The question's entities link to passages that normal search missed.",
+    reason_text: 'The entity graph ranks passages that normal search missed.',
     hint: null,
     threshold: 0.3,
-    entities: ['Ravi'],
-    hubs: ['Orbis Labs'],
+    entities: ['Ravi Menon'],
+    short_names: ['ravi -> Ravi Menon'],
+    seed_passages: 2,
     candidate_count: 2,
     candidates: [
-      { chunk_id: 12, hop: 1, path: ['Ravi', 'Project Atlas'], links_found_chunk: true, fused_rank: null, chosen: true },
-      { chunk_id: 30, hop: 2, path: ['Ravi', 'Project Atlas', 'Falcon'], links_found_chunk: false, fused_rank: 4, chosen: false },
+      { chunk_id: 12, score: 0.0812, hop: 1, path: ['Ravi', 'Project Atlas'], path_from: 'question', chosen: true },
+      { chunk_id: 30, score: 0.0301, hop: 1, path: ['Cobalt', 'Nimbus Systems'], path_from: 'found_passage', chosen: false },
     ],
-    normal_slots: 7,
+    normal_slots: 8,
     graph_slots_used: 1,
-    graph_slots_returned: 2,
     ...extra,
   }
 }
@@ -41,10 +41,12 @@ describe('retrieval decision view', () => {
     const view = retrievalDecisionFromData(graphDecision(), CONTEXT)
 
     expect(view?.mode).toBe('graph')
-    expect(view?.candidates.map((candidate) => formatPath(candidate.path))).toEqual(['Ravi → Project Atlas', 'Ravi → Project Atlas → Falcon'])
+    expect(view?.candidates.map((candidate) => formatPath(candidate.path))).toEqual(['Ravi → Project Atlas', 'Cobalt → Nimbus Systems'])
     expect(view?.candidates[0]?.filename).toBe('atlas.pdf')
     expect(view?.candidates[1]?.filename).toBeNull()
-    expect(view?.hubs).toEqual(['Orbis Labs'])
+    expect(view?.candidates.map((candidate) => [candidate.pathFrom, candidate.score])).toEqual([['question', 0.0812], ['found_passage', 0.0301]])
+    expect(view?.shortNames).toEqual(['ravi -> Ravi Menon'])
+    expect(view?.seedPassages).toBe(2)
   })
 
   it('ignores data that is not a retrieval decision', () => {
@@ -69,15 +71,18 @@ describe('retrieval decision view', () => {
     expect(screen.getByText(/Graph · 1 graph passage added/)).toBeTruthy()
     expect(screen.getAllByTestId('graph-path').map((node) => node.textContent)).toEqual([
       'Ravi → Project Atlas',
-      'Ravi → Project Atlas → Falcon',
+      'Cobalt → Nimbus Systems',
     ])
     expect(screen.getByText('in context')).toBeTruthy()
-    expect(screen.getByText('Skipped hubs').nextSibling?.textContent).toBe('Orbis Labs')
-    expect(screen.getByText('Slots').nextSibling?.textContent).toBe('7 normal · 1 graph · 2 returned')
+    expect(screen.getByText('from a found passage')).toBeTruthy()
+    expect(screen.getByText('atlas.pdf · 1 hop · score 0.0812')).toBeTruthy()
+    expect(screen.getByText('Short names').nextSibling?.textContent).toBe('ravi -> Ravi Menon')
+    expect(screen.getByText('Seed passages').nextSibling?.textContent).toBe('2 found by normal search')
+    expect(screen.getByText('Sources').nextSibling?.textContent).toBe('8 normal · 1 graph')
   })
 
   it('keeps a normal decision collapsed with its reason in the summary', () => {
-    const data = graphDecision({ decision: 'normal', reason: 'no_question_entities', reason_text: 'No known entity appears in the question.', candidates: [], candidate_count: 0 })
+    const data = graphDecision({ decision: 'normal', reason: 'no_graph_seeds', reason_text: 'No known entity appears in the question.', candidates: [], candidate_count: 0 })
     const view = retrievalDecisionFromData(data)
     if (view === null) throw new Error('fixture must parse')
 

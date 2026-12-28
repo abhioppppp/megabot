@@ -17,7 +17,6 @@ from app.agents.planner.schema import (
     ToolCallRequest,
 )
 from app.agents.rag import (
-    GRAPH_BUDGET_DIVISOR,
     GRAPH_ORIGIN,
     RagContext,
     RagState,
@@ -266,8 +265,9 @@ def passages_for_sql(sources: list[NumberedSource], max_characters: int) -> str 
     if not graph:
         return "\n\n".join(passage_blocks(sources, max_characters)[0]) or None
     normal = [source for source in sources if source.origin != GRAPH_ORIGIN]
-    graph_blocks, graph_used = passage_blocks(graph, max_characters // GRAPH_BUDGET_DIVISOR)
-    normal_blocks, _ = passage_blocks(normal, max_characters - graph_used)
+    normal_blocks, normal_used = passage_blocks(normal, max_characters)
+    remaining = max_characters - normal_used
+    graph_blocks = passage_blocks(graph, remaining)[0] if remaining > 0 else []
     return "\n\n".join([*normal_blocks, *graph_blocks]) or None
 
 

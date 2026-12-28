@@ -96,13 +96,6 @@ def test_llm_mode_needs_no_decision_model(tmp_path: Path) -> None:
     start_app(settings)
 
 
-def test_graph_settings_must_fit_inside_rag_top_n(tmp_path: Path) -> None:
-    settings = build_test_settings(tmp_path / "data", graph_enabled=True, graph_normal_slots=6, graph_slots=3)
-
-    with pytest.raises(StartupCheckError, match="RAG_TOP_N"):
-        ensure_graph_settings(settings)
-
-
 def test_graph_settings_report_a_broken_terms_file(tmp_path: Path) -> None:
     terms = tmp_path / "terms.jsonl"
     terms.write_text("not json\n", encoding="utf-8")
@@ -113,6 +106,9 @@ def test_graph_settings_report_a_broken_terms_file(tmp_path: Path) -> None:
 
 
 def test_graph_settings_are_ignored_when_the_graph_is_off(tmp_path: Path) -> None:
-    ensure_graph_settings(build_test_settings(tmp_path / "data", graph_normal_slots=60))
+    terms = tmp_path / "terms.jsonl"
+    terms.write_text("not json\n", encoding="utf-8")
+
+    ensure_graph_settings(build_test_settings(tmp_path / "data", graph_entity_terms_file=terms))
     ensure_graph_settings(build_test_settings(tmp_path / "data", graph_enabled=True))
 

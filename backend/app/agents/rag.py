@@ -25,7 +25,6 @@ STRUCTURED_TIER: Tier = "router"
 CHARACTERS_PER_TOKEN = 4
 TRACE_TOP_HITS = 10
 RERANK_PREVIEW_CHARACTERS = 500
-GRAPH_BUDGET_DIVISOR = 2
 MIN_GRAPH_CHARACTERS = 200
 GRAPH_ORIGIN = "graph"
 
@@ -300,9 +299,8 @@ def renumbered(sources: Sequence[NumberedSource]) -> list[NumberedSource]:
 def fit_with_graph(
     normal: list[NumberedSource], graph: list[NumberedSource], token_budget: int
 ) -> tuple[list[NumberedSource], int]:
-    reserve = min(sum(source_cost(source) for source in graph), token_budget // GRAPH_BUDGET_DIVISOR)
-    graph_kept, graph_used = fit_graph_sources(graph, reserve)
-    normal_kept, normal_used = fit_to_budget(normal, token_budget - graph_used)
+    normal_kept, normal_used = fit_to_budget(normal, token_budget)
+    graph_kept, graph_used = fit_graph_sources(graph, token_budget - normal_used)
     return renumbered([*normal_kept, *graph_kept]), normal_used + graph_used
 
 
@@ -342,9 +340,9 @@ def assemble_sources(
     hits: list[FusedHit], chunks: dict[int, SourceChunk], decision: RetrievalDecision | None, token_budget: int
 ) -> tuple[list[NumberedSource], int]:
     candidates = chosen_graph(decision)
-    if decision is None or not candidates:
-        return fit_to_budget(parent_sources(hits, chunks), token_budget)
-    normal = parent_sources(hits, chunks)[: decision.normal_slots]
+    normal = parent_sources(hits, chunks)
+    if not candidates:
+        return fit_to_budget(normal, token_budget)
     graph = graph_sources(candidates, chunks, {source.chunk_id for source in normal})
     return fit_with_graph(normal, graph, token_budget)
 

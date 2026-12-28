@@ -10,9 +10,9 @@ from app.scripts.graph_eval.runner import (
     ModeResult,
     QuestionResult,
 )
-from app.services.graph_retrieval import GraphLimits, hub_limit_for
 
 PATH_SEPARATOR = " -> "
+MOST_LINKED_SHOWN = 5
 
 
 @dataclass(frozen=True)
@@ -20,8 +20,7 @@ class GraphStats:
     entities: int
     links: int
     parents: int
-    hub_limit: int | None
-    hubs: list[str]
+    most_linked: list[str]
 
 
 @dataclass(frozen=True)
@@ -55,13 +54,12 @@ def graph_stats(settings: Settings) -> GraphStats:
         entities = int(connection.execute("SELECT count(*) FROM entities").fetchone()[0])
         links = int(connection.execute("SELECT count(*) FROM chunk_entities").fetchone()[0])
         parents = int(connection.execute("SELECT count(*) FROM chunks WHERE parent_chunk_id IS NULL").fetchone()[0])
-        hub_limit = hub_limit_for(parents, GraphLimits.from_settings(settings))
         rows = connection.execute(
             "SELECT entities.name, count(*) AS uses FROM chunk_entities JOIN entities ON entities.id = entity_id "
-            "GROUP BY entities.id HAVING uses > ? ORDER BY uses DESC, entities.name",
-            (parents + 1 if hub_limit is None else hub_limit,),
+            "GROUP BY entities.id ORDER BY uses DESC, entities.name LIMIT ?",
+            (MOST_LINKED_SHOWN,),
         ).fetchall()
-    return GraphStats(entities, links, parents, hub_limit, [f"{name} ({uses})" for name, uses in rows])
+    return GraphStats(entities, links, parents, [f"{name} ({uses})" for name, uses in rows])
 
 
 def found_text(mode: ModeResult, needed: Sequence[str]) -> str:
@@ -143,11 +141,10 @@ def render_set(question_set: SetReport) -> list[str]:
 
 def render_variant(report: VariantReport) -> str:
     stats = report.stats
-    hub_limit = "off (too few chunks)" if stats.hub_limit is None else f"more than {stats.hub_limit} chunks"
     lines = [
         f"Variant: {report.name}",
-        f"Entities {stats.entities}, links {stats.links}, parent chunks {stats.parents}, hub rule: {hub_limit}",
-        f"Hub entities: {', '.join(stats.hubs) if stats.hubs else 'none'}",
+        f"Entities {stats.entities}, links {stats.links}, parent chunks {stats.parents}",
+        f"Most linked entities: {', '.join(stats.most_linked) if stats.most_linked else 'none'}",
     ]
     for question_set in report.sets:
         lines.append("")
@@ -162,5 +159,6 @@ def missing_lines(report: VariantReport) -> list[str]:
             missing = [passage for passage in result.needed if passage not in result.graph.found]
             if missing:
                 entities = ", ".join(result.graph.entities) or "none"
-                lines.append(f"{result.id}: missing {', '.join(missing)}; question entities found: {entities}")
+                short = f" (short names: {', '.join(result.graph.short_names)})" if result.graph.short_names else ""
+                lines.append(f"{result.id}: missing {', '.join(missing)}; question entities found: {entities}{short}")
     return lines

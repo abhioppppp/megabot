@@ -32,7 +32,7 @@ def mode(found: list[str], added: list[str] | None = None, decision: str = "off"
         decision=decision,
         reason="",
         entities=[],
-        hubs=[],
+        short_names=[],
         added=[{"passage": passage, "path": ["A", "B"]} for passage in added or []],
     )
 

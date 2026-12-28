@@ -3,6 +3,7 @@ import {
   decisionSummary,
   formatPath,
   hintText,
+  scoreText,
   type GraphCandidateView,
   type RetrievalDecisionView,
 } from '@/features/trace/retrievalDecisionView'
@@ -12,7 +13,8 @@ const CHIP = 'border-route-documents/40 bg-route-documents/10 text-route-documen
 
 function candidateLabel(candidate: GraphCandidateView): string {
   const where = candidate.filename ?? `chunk ${candidate.chunkId}`
-  return `${where} · ${candidate.hop === 1 ? '1 hop' : `${candidate.hop} hops`}`
+  const hops = candidate.hop === 1 ? '1 hop' : `${candidate.hop} hops`
+  return [where, hops, scoreText(candidate.score)].filter((part) => part !== null).join(' · ')
 }
 
 function CandidateRow({ candidate }: { candidate: GraphCandidateView }) {
@@ -21,7 +23,7 @@ function CandidateRow({ candidate }: { candidate: GraphCandidateView }) {
       <div className="flex items-center gap-1.5">
         <span className="font-medium" data-testid="graph-path">{formatPath(candidate.path)}</span>
         {candidate.chosen && <Badge className={CHIP}>in context</Badge>}
-        {candidate.linksFoundChunk && <Badge className={CHIP}>links a found passage</Badge>}
+        {candidate.pathFrom === 'found_passage' && <Badge className={CHIP}>from a found passage</Badge>}
       </div>
       <div className="text-muted-foreground">{candidateLabel(candidate)}</div>
     </li>
@@ -35,9 +37,10 @@ function decisionFacts(view: RetrievalDecisionView): [string, string][] {
     ['Multi-hop hint', hintText(view)],
   ]
   if (view.entities.length > 0) facts.push(['Question entities', view.entities.join(', ')])
-  if (view.hubs.length > 0) facts.push(['Skipped hubs', view.hubs.join(', ')])
+  if (view.shortNames.length > 0) facts.push(['Short names', view.shortNames.join(', ')])
+  if (view.seedPassages > 0) facts.push(['Seed passages', `${view.seedPassages} found by normal search`])
   if (view.mode === 'graph') {
-    facts.push(['Slots', `${view.normalSlots ?? 0} normal · ${view.graphSlotsUsed} graph · ${view.graphSlotsReturned} returned`])
+    facts.push(['Sources', `${view.normalSlots ?? 0} normal · ${view.graphSlotsUsed} graph`])
   }
   return facts
 }

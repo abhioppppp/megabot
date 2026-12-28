@@ -119,10 +119,9 @@ class Settings(BaseSettings):
     hybrid_document_context_characters: int = 3000
     graph_enabled: bool = False
     graph_max_hops: int = Field(default=2, ge=1, le=4)
-    graph_normal_slots: int = Field(default=5, ge=1)
     graph_slots: int = Field(default=3, ge=1)
-    graph_hub_share: float = Field(default=0.1, gt=0.0, le=1.0)
-    graph_hub_min_chunks: int = Field(default=50, ge=1)
+    graph_seed_passages: int = Field(default=5, ge=0)
+    graph_restart_probability: float = Field(default=0.3, gt=0.0, lt=1.0)
     graph_hint_threshold: Probability = 0.3
     graph_entity_terms_file: Path | None = None
     cache_enabled: bool = False

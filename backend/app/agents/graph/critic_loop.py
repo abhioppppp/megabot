@@ -24,7 +24,6 @@ def deeper_agent(agent: RagContext, multiplier: int) -> RagContext:
             "rag_search_k": settings.rag_search_k * multiplier,
             "rag_top_n": settings.rag_top_n * multiplier,
             "rag_context_tokens": settings.rag_context_tokens * multiplier,
-            "graph_normal_slots": settings.graph_normal_slots * multiplier,
             "graph_slots": settings.graph_slots * multiplier,
         }
     )

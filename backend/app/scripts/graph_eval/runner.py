@@ -41,7 +41,7 @@ class ModeResult:
     decision: str
     reason: str
     entities: list[str]
-    hubs: list[str]
+    short_names: list[str]
     added: list[dict[str, Any]]
 
     def complete(self, needed: Sequence[str]) -> bool:
@@ -120,7 +120,7 @@ async def run_mode(
         decision=str(decision.get("decision", "none" if settings.graph_enabled else "off")),
         reason=str(decision.get("reason", state.no_sources_reason or "")),
         entities=list(decision.get("entities", [])),
-        hubs=list(decision.get("hubs", [])),
+        short_names=list(decision.get("short_names", [])),
         added=added,
     )
 

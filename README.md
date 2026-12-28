@@ -350,11 +350,11 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `DECISION_REWRITE_THRESHOLD` | needs_rewrite probability at or above which the LLM planner rewrites the question, default 0.5 |
 | `DECISION_STATE_CHARACTERS` | Size cap for the documents, tables, recent turns and message sent to the decision model, default 6000, minimum 2500. The message is never cut: if it does not fit (with 1500 characters kept for context), the decision is skipped and the LLM planner runs |
 | `GRAPH_HISTORY_MESSAGES` | Messages kept in each thread's checkpointed state, default 20 |
-| `GRAPH_ENABLED` | Entity graph retrieval, default false. When on, ingestion extracts entities with spaCy (`en_core_web_sm`, no LLM calls) and RAG may add passages linked through shared entities to the question's entities. Run `npm run db:upgrade` first, then queue entities for existing documents with `uv run python -m app.scripts.backfill_entities` inside `backend` |
-| `GRAPH_MAX_HOPS` | Entity hops walked from the question's entities, default 2, at most 4 |
-| `GRAPH_NORMAL_SLOTS`, `GRAPH_SLOTS` | Sources kept from normal search and from the graph when graph passages are used, default 5 and 3. Their sum must not exceed `RAG_TOP_N`; unused graph slots go back to normal search |
-| `GRAPH_HUB_SHARE` | An entity in more than this share of a user's passages is a hub and is not walked through, default 0.1 |
-| `GRAPH_HUB_MIN_CHUNKS` | Hubs are only skipped once a user has at least this many passages, default 50 |
+| `GRAPH_ENABLED` | Entity graph retrieval, default false. When on, ingestion extracts entities with spaCy (`en_core_web_sm`, no LLM calls) and RAG may add passages that normal search missed, ranked by personalized PageRank over the entity-passage graph, starting from the question's entities and the best normal results. Run `npm run db:upgrade` first, then queue entities for existing documents with `uv run python -m app.scripts.backfill_entities` inside `backend` |
+| `GRAPH_MAX_HOPS` | How far the graph around the question's entities and the best normal results reaches, in entity hops, default 2, at most 4 |
+| `GRAPH_SLOTS` | Graph passages added on top of all `RAG_TOP_N` normal results, default 3. Normal results fill `RAG_CONTEXT_TOKENS` first; graph passages only use what is left |
+| `GRAPH_SEED_PASSAGES` | Best normal results the PageRank walk starts from, next to the question's entities, default 5 |
+| `GRAPH_RESTART_PROBABILITY` | Chance the walk jumps back to its start at each step, default 0.3. Rare entities carry more weight than common ones; none are skipped |
 | `GRAPH_HINT_THRESHOLD` | The planner's multi_hop probability below which the graph is not consulted, default 0.3. When there is no hint the graph is consulted |
 | `GRAPH_ENTITY_TERMS_FILE` | Optional JSONL file of extra entity patterns, one `{"label": "PERSON", "pattern": "Ravi"}` per line, relative to the repo root. Changing it marks every document's entities as stale for the backfill |
 | `HYBRID_DOCUMENT_CONTEXT_CHARACTERS` | Passage text passed to the SQL prompt when documents come first, default 3000 |

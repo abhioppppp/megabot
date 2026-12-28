@@ -75,11 +75,6 @@ def ensure_decision_model(settings: Settings) -> None:
 def ensure_graph_settings(settings: Settings) -> None:
     if not settings.graph_enabled:
         return
-    if settings.graph_normal_slots + settings.graph_slots > settings.rag_top_n:
-        raise StartupCheckError(
-            f"GRAPH_NORMAL_SLOTS ({settings.graph_normal_slots}) + GRAPH_SLOTS ({settings.graph_slots}) "
-            f"must not be more than RAG_TOP_N ({settings.rag_top_n})."
-        )
     if not model_is_installed():
         raise StartupCheckError(
             f"GRAPH_ENABLED is true but the spaCy model {SPACY_MODEL} is not installed. "
