@@ -436,8 +436,8 @@ def test_documents_are_cut_only_when_no_tool_fits() -> None:
     assert "Tools:" not in text
 
 
-def test_the_llm_planner_prompt_still_lists_tool_schemas_first() -> None:
+def test_the_llm_planner_prompt_still_lists_tool_arguments_first() -> None:
     prompt = planner_instructions(full_catalog(), 4000)
 
-    assert "Input schema" in prompt
-    assert prompt.index("Tools:") < prompt.index("Documents:")
+    assert "- echo(text: text)" in prompt
+    assert prompt.index("- echo(") < prompt.index("Documents:")

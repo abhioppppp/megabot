@@ -19,7 +19,6 @@ Aggregate = Literal["sum", "avg", "count", "min", "max"]
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 IDENTIFIER_PATTERN = r"^[A-Za-z0-9_]+$"
-TABLE_PATTERN = r"^[Dd][Ss]_[A-Za-z0-9_]+$"
 NUMERIC_TYPES = frozenset({"INTEGER", "REAL"})
 NUMERIC_AGGREGATES: frozenset[Aggregate] = frozenset({"sum", "avg"})
 BLANK_LABEL = "(blank)"
@@ -34,7 +33,7 @@ AGGREGATE_WORDS: dict[Aggregate, str] = {
 }
 
 MAKE_CHART_DESCRIPTION = (
-    "Draws a bar, line or pie chart of one of the user's tables by grouping on x_column and aggregating "
+    "Draws a bar, line or pie chart of the user's table with the given ds_ name by grouping on x_column and aggregating "
     "y_column with sum, avg, count, min or max. "
     "Use it when the user asks to chart, plot, graph or visualise their data; table must be a ds_ table name "
     "from the catalog and both columns must belong to it, and y_column may be left out only for count. "
@@ -51,7 +50,7 @@ MAKE_CHART_EXAMPLES = (
 class MakeChartInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    table: str = Field(min_length=4, max_length=128, pattern=TABLE_PATTERN, description="A ds_ table name")
+    table: str = Field(min_length=1, max_length=128, description="A ds_ table name")
     x_column: str = Field(min_length=1, max_length=128, pattern=IDENTIFIER_PATTERN, description="Column to group by")
     y_column: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=IDENTIFIER_PATTERN, description="Column to aggregate"
@@ -67,12 +66,28 @@ class MakeChartInput(BaseModel):
         return self
 
 
-def find_table(tables: list[CatalogTable], name: str) -> CatalogTable:
-    wanted = name.lower()
+def has_columns(table: CatalogTable, wanted: set[str]) -> bool:
+    return wanted <= {column.name.lower() for column in table.catalog.columns}
+
+
+def requested_columns(args: MakeChartInput) -> set[str]:
+    return {name.lower() for name in (args.x_column, args.y_column) if name is not None}
+
+
+def find_table(tables: list[CatalogTable], args: MakeChartInput) -> CatalogTable:
+    wanted = args.table.lower()
     for table in tables:
         if table.table_name == wanted:
             return table
-    raise ToolError(f"you have no table named {name}")
+    matching = [table for table in tables if has_columns(table, requested_columns(args))]
+    if len(matching) == 1:
+        return matching[0]
+    raise ToolError(f"you have no table named {args.table}")
+
+
+def chart_title(table: CatalogTable, label: DatasetColumn, y_label: str, args: MakeChartInput) -> str:
+    title = f"{y_label} by {label.name}"
+    return title if table.table_name == args.table.lower() else f"{title} from {table.filename}"
 
 
 def find_column(table: CatalogTable, name: str) -> DatasetColumn:
@@ -141,7 +156,7 @@ async def run_chart_query(sql: str, table: str, args: MakeChartInput, context: T
 
 
 async def make_chart(args: MakeChartInput, context: ToolContext) -> ToolOutput:
-    table = find_table(await load_user_catalog(context.session_factory, context.user_id), args.table)
+    table = find_table(await load_user_catalog(context.session_factory, context.user_id), args)
     label = find_column(table, args.x_column)
     value = None if args.y_column is None else find_column(table, args.y_column)
     check_numeric(value, args.aggregate)
@@ -149,7 +164,7 @@ async def make_chart(args: MakeChartInput, context: ToolContext) -> ToolOutput:
     y_label = value_label(args, value)
     chart = ChartResult(
         kind=args.kind,
-        title=f"{y_label} by {label.name}",
+        title=chart_title(table, label, y_label, args),
         x_label=label.name,
         y_label=y_label,
         data=chart_points(result),

@@ -23,11 +23,10 @@ ACCOUNT_TOOL = "get_me"
 LOG_FILENAME = "github_mcp.log"
 INTEGRATION_NAME = "github_mcp"
 INTEGRATION_LABEL = "GitHub (MCP)"
-MAX_REMOTE_DESCRIPTION = 300
+MAX_REMOTE_DESCRIPTION = 120
 MAX_REASON_CHARACTERS = 300
 
-USE_SENTENCE = "Use it for questions about GitHub repositories, code, branches, commits or the connected account."
-AVOID_SENTENCE = "Do not use it for the user's uploaded files, calculations or general knowledge."
+SCOPE_SENTENCE = "Only for GitHub, never for the user's uploaded files."
 KNOWN_EXAMPLES: dict[str, tuple[str, ...]] = {
     "search_repositories": ("which are my most starred repos", "find popular Python web frameworks on GitHub"),
     "get_me": ("what is my GitHub username", "which GitHub account is connected"),
@@ -91,8 +90,8 @@ async def read_account(connection: McpConnection, tools: list[Tool], timeout_sec
     return account_login(output)
 
 
-def first_sentences(text: str) -> str:
-    clean = " ".join(text.split()).strip()
+def first_sentence(text: str) -> str:
+    clean = " ".join(text.split()).split(". ", 1)[0]
     if not clean:
         return "Calls a GitHub tool."
     clipped = clean[:MAX_REMOTE_DESCRIPTION]
@@ -100,9 +99,9 @@ def first_sentences(text: str) -> str:
 
 
 def tool_description(tool: Tool, account: str | None) -> str:
-    parts = [first_sentences(tool.description or ""), USE_SENTENCE, AVOID_SENTENCE]
+    parts = [first_sentence(tool.description or ""), SCOPE_SENTENCE]
     if account is not None:
-        parts.append(f"The connected GitHub account is {account}; for the user's own repositories search with user:{account}.")
+        parts.append(f"The user's own account is {account} (search with user:{account}).")
     return " ".join(parts)
 
 

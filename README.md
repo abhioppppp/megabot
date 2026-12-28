@@ -359,7 +359,7 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `SQL_LINK_MAX_TABLES` | Most tables put in the SQL prompt when not all fit, default 5 |
 | `SQL_LINK_ALL_COLUMNS` | With at most this many columns in total, every table goes in the prompt, default 40 |
 | `PLANNER_HISTORY_MESSAGES` | Earlier messages the planner sees when rewriting a follow-up, default 6 |
-| `PLANNER_CATALOG_CHARACTERS` | Size cap for the documents, tables and tools summary in the planner prompt, default 4000 |
+| `PLANNER_CATALOG_CHARACTERS` | Size cap for the documents, tables and tools summary in the planner prompt, default 4000. Tools take at most 60% when space is short, so files and tables are always listed |
 | `PLANNER_COLUMNS_PER_TABLE` | Columns listed per table in that summary before "+N more", default 12 |
 | `PLANNER_MODE` | `llm` (default) plans every message with one chat call. `decision` asks a decision model first (one request answering guard, agent, needs_rewrite and multi_hop) and calls the LLM planner only for rewrites, low confidence, an uncertain guard or a failure |
 | `DECISION_MODEL` | Free decision model id ending in `:free`, required when `PLANNER_MODE=decision`. List them with `uv run python -m app.scripts.list_decision_models` |

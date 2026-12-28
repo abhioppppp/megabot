@@ -59,6 +59,8 @@ NO_TOOLS_LINE = "- No extra tools are connected right now.\n"
 CAPABILITIES_RULE = (
     "When the user asks what you can do or which tools exist, describe the items above. Tools run when the "
     "planner picks them in Auto mode or when the user chooses Tools mode; you cannot call them in this reply.\n"
+    "No tool ran for this reply. Never write tool results, commits, web pages or file contents that are not in this "
+    "conversation; say that you could not look them up.\n"
 )
 MAX_LISTED_TOOLS = 20
 TOOL_DESCRIPTION_CHARACTERS = 160

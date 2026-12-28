@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.planner.catalog import STORE_KINDS
-from app.agents.tools.registry import ToolContext, ToolOutput, ToolRegistry
+from app.agents.tools.registry import ToolContext, ToolOutput, ToolRegistry, json_size
 from app.ingestion.table_loading import DatasetCatalog
 from app.models import Dataset, Document
 
@@ -59,21 +59,62 @@ def describe_dataset(dataset: Dataset) -> dict[str, Any]:
 
 
 def describe_document(document: Document, datasets: list[Dataset]) -> dict[str, Any]:
-    entry: dict[str, Any] = {
-        "filename": document.filename,
-        "store": STORE_KINDS.get(document.store or "", UNKNOWN_STORE),
-        "status": document.status,
-    }
+    entry = describe_file(document)
     if datasets:
         entry["tables"] = [describe_dataset(dataset) for dataset in datasets]
     return entry
 
 
+def describe_file(document: Document) -> dict[str, Any]:
+    return {
+        "filename": document.filename,
+        "store": STORE_KINDS.get(document.store or "", UNKNOWN_STORE),
+        "status": document.status,
+    }
+
+
+def describe_briefly(document: Document, datasets: list[Dataset]) -> dict[str, Any]:
+    entry = describe_file(document)
+    if datasets:
+        entry["table_count"] = len(datasets)
+    return entry
+
+
+def listing(entries: list[dict[str, Any]], documents: list[Document]) -> ToolOutput:
+    output: ToolOutput = {
+        "count": len(documents),
+        "status_counts": dict(Counter(document.status for document in documents)),
+        "documents": entries,
+    }
+    hidden = len(documents) - len(entries)
+    return {**output, "files_not_shown": hidden} if hidden else output
+
+
+def largest_fitting_listing(
+    entries: list[dict[str, Any]], documents: list[Document], max_characters: int
+) -> list[dict[str, Any]]:
+    shown = list(entries)
+    while shown and json_size(listing(shown, documents)) > max_characters:
+        shown.pop()
+    return shown
+
+
+def fit_listing(documents: list[Document], datasets: dict[str, list[Dataset]], max_characters: int) -> ToolOutput:
+    brief = [describe_briefly(document, datasets.get(document.id, [])) for document in documents]
+    entries = largest_fitting_listing(brief, documents, max_characters)
+    detailed = [describe_document(document, datasets.get(document.id, [])) for document in documents[: len(entries)]]
+    for index in sorted(range(len(entries)), key=lambda position: json_size(detailed[position])):
+        candidate = [*entries[:index], detailed[index], *entries[index + 1 :]]
+        if json_size(listing(candidate, documents)) > max_characters:
+            break
+        entries = candidate
+    return listing(entries, documents)
+
+
 async def list_documents(args: ListDocumentsInput, context: ToolContext) -> ToolOutput:
     documents = await load_user_documents(context.session_factory, context.user_id)
     datasets = await load_user_datasets(context.session_factory, context.user_id)
-    entries = [describe_document(document, datasets.get(document.id, [])) for document in documents]
-    return {"count": len(entries), "documents": entries}
+    return fit_listing(documents, datasets, context.settings.tool_output_max_characters)
 
 
 def register_list_documents(registry: ToolRegistry) -> None:

@@ -18,6 +18,10 @@ TOOL_OUTPUT_CHARACTERS = 4000
 REMEMBERED_ANSWER_CHARACTERS = 2000
 
 REFUSAL_MESSAGE = "I can't help with that request."
+TOOL_FAILURE_MESSAGE = (
+    "I couldn't answer this because {problem}.\n\nI have no result to show, and I won't guess one. "
+    "Please try again or ask in a different way."
+)
 
 SYNTHESIS_PROMPT = (
     "You are GenWorxBot. Answer the user's question using only the material below.\n"
@@ -136,6 +140,9 @@ async def write_answer(state: GraphState, ctx: GraphContext, plan: Plan, problem
         return {"refused": True, "chat_requests": 0}
     if state.get("answered"):
         return {"skipped": "the agent already wrote the answer", "chat_requests": 0}
+    if plan.route == "tool" and problems:
+        await ctx.emit_token(TOOL_FAILURE_MESSAGE.format(problem=problems[0]["error"].rstrip(".")))
+        return {"chat_requests": 0, "citations": 0, "unavailable": ["tool"]}
     messages = synthesis_messages(state, ctx, plan.query_for(state["question"]), problems)
     requests = await write_answer_text(ctx.deps.gateway, messages, SYNTHESIS_TIER, ctx.emit_token)
     ctx.output.citations = map_citations(ctx.output.text(), ctx.output.sources)
