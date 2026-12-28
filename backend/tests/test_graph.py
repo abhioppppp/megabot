@@ -456,6 +456,28 @@ async def test_tools_mode_without_a_matching_tool_falls_back_to_chat(harness: Gr
     assert len(harness.answers.prompts) == 1
 
 
+@pytest.mark.parametrize("call", [ToolCallRequest(tool="echo", args={"words": "hi"}), ToolCallRequest(tool="send_email")])
+async def test_a_tool_that_cannot_run_is_reported_without_asking_a_model(
+    harness: GraphHarness, call: ToolCallRequest
+) -> None:
+    harness.structured.replies = [Plan(route="tool", tool_call=call)]
+
+    state, _ = await harness.turn("Show the latest commits")
+
+    assert harness.answers.prompts == []
+    assert call.tool in state["answer"] and "I won't guess" in state["answer"]
+    assert [node for node, status in harness.node_order() if status == "end"] == ["tool_node"]
+
+
+async def test_tools_mode_reports_bad_arguments_instead_of_chatting(harness: GraphHarness) -> None:
+    harness.structured.replies = [ToolChoice(tool="echo", args={"words": "hi"})]
+
+    state, _ = await harness.turn("Echo hi", mode="tools")
+
+    assert harness.answers.prompts == []
+    assert "echo" in state["answer"] and "I won't guess" in state["answer"]
+
+
 async def test_checkpoints_carry_context_to_the_next_message(harness: GraphHarness, graph_settings: Settings) -> None:
     async with AsyncSqliteSaver.from_conn_string(str(graph_settings.checkpoints_db_path)) as saver:
         harness.graph = compile_graph(saver)

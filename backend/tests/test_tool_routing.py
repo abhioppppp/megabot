@@ -1,4 +1,3 @@
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,12 +12,14 @@ from app.agents.planner.catalog import (
     CatalogDocument,
     CatalogTableEntry,
     PlannerCatalog,
+    render_catalog,
 )
 from app.agents.planner.planner import decide_plan, planner_instructions
 from app.agents.planner.schema import Plan, ToolCallRequest
 from app.agents.tools.defaults import build_local_registry
 from app.agents.tools.mcp_client import model_from_schema
 from app.agents.tools.registry import ToolContext, ToolOutput, ToolRegistry
+from app.agents.tools.signatures import tool_signature
 from app.agents.tools.wikipedia import WikipediaClient, register_wikipedia
 from app.llm.types import ChatMessage, StructuredResult, Tier
 from tests.conftest import build_test_settings
@@ -112,14 +113,15 @@ async def test_invalid_tool_arguments_drop_only_the_tool_part(tmp_path: Path) ->
     assert [part.part for part in decision.dropped] == ["tool"]
 
 
-def test_the_planner_prompt_lists_every_tool_with_its_schema_and_examples(tmp_path: Path) -> None:
+def test_the_planner_prompt_lists_every_tool_with_its_arguments_and_examples(tmp_path: Path) -> None:
     registry = full_registry(tmp_path)
 
     prompt = planner_instructions(catalog_for(registry), 8000)
 
     for tool in registry.list_for_planner():
-        assert f"- {tool['name']}: {tool['description']}" in prompt
-        assert json.dumps(tool["input_schema"], separators=(",", ":")) in prompt
+        assert f"- {tool_signature(tool)}: {tool['description']}" in prompt
+    assert "github_search_repositories(query: text, perPage?: integer)" in prompt
+    assert "kind?: bar|line|pie" in prompt
     assert '"what is 15 percent of 8400" -> route tool, tool_call calculator' in prompt
     assert '"what files do I have" -> route tool, tool_call list_documents' in prompt
     assert '"show sales by region as a bar chart" -> route tool, tool_call make_chart' in prompt
@@ -182,3 +184,34 @@ def test_the_prompt_says_not_to_look_up_tables_only_when_there_are_tables(tmp_pa
 
     assert rule in planner_instructions(salaries_catalog(registry), 8000)
     assert rule not in planner_instructions(PlannerCatalog(tools=registry.list_for_planner()), 8000)
+
+
+def wide_schema(required: list[str]) -> dict[str, Any]:
+    optional = {f"option_{index}": {"type": "string", "description": "d" * 200} for index in range(8)}
+    return {"type": "object", "properties": {**{name: {"type": "string"} for name in required}, **optional}, "required": required}
+
+
+def registry_with_github(tmp_path: Path) -> ToolRegistry:
+    registry = full_registry(tmp_path)
+    for name in ("get_file_contents", "list_branches", "list_commits", "get_me"):
+        model = model_from_schema(name, wide_schema(["owner", "repo"]))
+        assert model is not None
+        registry.register(f"github_{name}", f"Reads {name} from GitHub. {'More detail. ' * 20}", model, fake_search)
+    return registry
+
+
+def test_many_tools_never_push_files_and_tables_out_of_the_catalog(tmp_path: Path) -> None:
+    registry = registry_with_github(tmp_path)
+    tools = registry.list_for_planner()
+    documents = [CatalogDocument(f"file_{index}.pdf", "prose") for index in range(15)]
+    tables = [
+        CatalogTableEntry(f"ds_{index}", f"table_{index}.csv", [CatalogColumn("region", ""), CatalogColumn("revenue", "")], 0)
+        for index in range(60)
+    ]
+
+    text = render_catalog(PlannerCatalog(documents=documents, tables=tables, tools=tools), 4000)
+
+    assert len(text) <= 4000
+    assert all(tool_signature(tool) in text for tool in tools)
+    assert all(f"file {index}.pdf" in text for index in range(15))
+    assert "- ds_0 from table_0.csv: region, revenue" in text

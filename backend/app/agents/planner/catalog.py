@@ -1,4 +1,3 @@
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
@@ -7,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.tools.registry import ToolDescription, ToolRegistry
+from app.agents.tools.signatures import tool_signature
 from app.llm.types import ChatMessage
 from app.models import Document
 from app.services.sql_catalog import CatalogTable, identifier_tokens, load_user_catalog
@@ -20,6 +20,10 @@ DESCRIPTION_CHARACTERS = 60
 QUESTION_WEIGHT = 3
 EARLIER_QUESTION_WEIGHT = 1
 TRUNCATION_NOTE = "\n(catalog truncated)"
+SECTION_SEPARATOR = "\n\n"
+TOOLS_SHARE = 0.6
+DOCUMENTS_SHARE = 0.5
+TOOLS_HEADING = "Tools (arguments marked ? are optional)"
 
 
 @dataclass(frozen=True)
@@ -148,21 +152,49 @@ def render_document(document: CatalogDocument) -> str:
 
 
 def render_tool(tool: ToolDescription) -> str:
-    schema = json.dumps(tool["input_schema"], separators=(",", ":"))
-    return f"- {tool['name']}: {tool['description']} Input schema: {schema}"
+    return f"- {tool_signature(tool)}: {tool['description']}"
 
 
 def render_section(title: str, lines: list[str]) -> str:
     return f"{title}:\n" + ("\n".join(lines) if lines else "- none")
 
 
-def render_catalog(catalog: PlannerCatalog, max_characters: int) -> str:
-    sections = [
-        render_section("Tools", [render_tool(tool) for tool in catalog.tools]),
-        render_section("Documents", [render_document(document) for document in catalog.documents]),
-        render_section("Tables", [render_table(table) for table in catalog.tables]),
-    ]
-    text = "\n\n".join(sections)
-    if len(text) <= max_characters:
+def fit_section(title: str, lines: list[str], room: int) -> str:
+    text = render_section(title, lines)
+    if len(text) <= room:
         return text
-    return text[: max(max_characters - len(TRUNCATION_NOTE), 0)] + TRUNCATION_NOTE
+    cut = text[: max(room - len(TRUNCATION_NOTE), 0)]
+    whole_lines = cut.rsplit("\n", 1)[0] if cut.count("\n") > 1 else cut
+    return whole_lines + TRUNCATION_NOTE
+
+
+def shared_room(room: int, share: float, size_of_the_rest: int) -> int:
+    return max(int(room * share), room - size_of_the_rest)
+
+
+def render_short_tool(tool: ToolDescription) -> str:
+    first_sentence = tool["description"].split(". ", 1)[0].rstrip(".")
+    return f"- {tool_signature(tool)}: {first_sentence}."
+
+
+def fit_tool_lines(tools: list[ToolDescription], room: int) -> list[str]:
+    lines = [render_tool(tool) for tool in tools]
+    for index in sorted(range(len(lines)), key=lambda position: -len(lines[position])):
+        if len(render_section(TOOLS_HEADING, lines)) <= room:
+            break
+        lines[index] = render_short_tool(tools[index])
+    return lines
+
+
+def render_catalog(catalog: PlannerCatalog, max_characters: int) -> str:
+    document_lines = [render_document(document) for document in catalog.documents]
+    table_lines = [render_table(table) for table in catalog.tables]
+    room = max_characters - 2 * len(SECTION_SEPARATOR)
+    documents_size = len(render_section("Documents", document_lines))
+    tables_size = len(render_section("Tables", table_lines))
+    tools_room = shared_room(room, TOOLS_SHARE, documents_size + tables_size)
+    tools = fit_section(TOOLS_HEADING, fit_tool_lines(catalog.tools, tools_room), tools_room)
+    files_room = room - len(tools)
+    documents = fit_section("Documents", document_lines, shared_room(files_room, DOCUMENTS_SHARE, tables_size))
+    tables = fit_section("Tables", table_lines, files_room - len(documents))
+    return SECTION_SEPARATOR.join([tools, documents, tables])

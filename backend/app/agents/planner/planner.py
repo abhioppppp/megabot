@@ -39,8 +39,8 @@ ROUTE_GUIDE = (
     "- sql: the answer needs numbers, filters, rankings or lists from the user's tables.\n"
 )
 TOOL_ROUTE_GUIDE = (
-    "- tool: one of the listed tools does what the user asks. Fill tool_call with the tool name and args "
-    "that match its input schema exactly.\n"
+    "- tool: one of the listed tools does what the user asks. Fill tool_call with the tool name and args, "
+    "using exactly the argument names listed for that tool and every argument not marked with ?.\n"
 )
 HYBRID_GUIDE = (
     "- hybrid: the question needs two or three of documents, data{tool_part}. List them in combine. Set "

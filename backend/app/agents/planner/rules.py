@@ -162,9 +162,15 @@ def collapsed_route(parts: list[PlanPart]) -> PlanRoute:
     return "hybrid"
 
 
+def reports_its_own_failure(plan: Plan, catalog: PlannerCatalog) -> bool:
+    return plan.route == "tool" and catalog.has_tools
+
+
 def sanitize(
     plan: Plan, catalog: PlannerCatalog, registry: ToolRegistry, tool_chosen_later: bool = False
 ) -> tuple[Plan, list[DroppedPart]]:
+    if reports_its_own_failure(plan, catalog):
+        return plan.model_copy(update={"combine": [], "documents_first": False}), []
     kept: list[PlanPart] = []
     dropped: list[DroppedPart] = []
     for part in plan.parts():

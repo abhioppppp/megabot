@@ -126,14 +126,23 @@ def test_sanitize_drops_documents_when_there_are_none() -> None:
     assert [part.part for part in dropped] == ["documents"]
 
 
-def test_sanitize_drops_an_unknown_tool() -> None:
+def test_sanitize_keeps_a_lone_failing_tool_so_the_failure_is_reported() -> None:
     plan = Plan(route="tool", tool_call=ToolCallRequest(tool="send_email", args={"to": "x"}))
 
     cleaned, dropped = sanitize(plan, full_catalog(), build_echo_registry())
 
+    assert cleaned.route == "tool"
+    assert cleaned.tool_call == plan.tool_call
+    assert dropped == []
+
+
+def test_a_tool_plan_without_any_registered_tools_becomes_chat() -> None:
+    plan = Plan(route="tool", tool_call=ToolCallRequest(tool="send_email", args={"to": "x"}))
+
+    cleaned, dropped = sanitize(plan, tables_only(), build_echo_registry())
+
     assert cleaned.route == "chat"
-    assert cleaned.tool_call is None
-    assert dropped[0].part == "tool" and "send_email" in dropped[0].reason
+    assert [part.part for part in dropped] == ["tool"]
 
 
 def test_sanitize_drops_a_tool_with_bad_arguments_and_keeps_the_other_parts() -> None:
@@ -228,7 +237,7 @@ def test_planner_prompt_lists_tools_with_schemas_only_when_there_are_tools() -> 
     with_tools = planner_instructions(full_catalog(), 4000)
     without_tools = planner_instructions(tables_only(), 4000)
 
-    assert "- tool:" in with_tools and '"text"' in with_tools and "echo" in with_tools
+    assert "- tool:" in with_tools and "- echo(text: text):" in with_tools
     assert "- tool:" not in without_tools and "data and tool" not in without_tools
     assert "ds_sales from sales.csv: region (Sales region), unit_price, revenue" in with_tools
 
