@@ -248,6 +248,15 @@ uv run python -m app.scripts.list_free_models
 
 Put your choices in `.env` as `ROUTER_MODELS`, `ANSWER_MODELS` and `EMBEDDING_MODEL`, and paste the printed `MODEL_CAPABILITIES` line. Choose the embedding model before uploading documents: changing it later means re-embedding everything.
 
+To change the embedding model later (for example when a free model is withdrawn), stop the API, back up `data\app.db`, and run this inside `backend`. Without `--yes` it only prints how many requests it needs:
+
+```powershell
+uv run python -m app.scripts.reembed --model <new model id>:free
+uv run python -m app.scripts.reembed --model <new model id>:free --yes
+```
+
+Then set `EMBEDDING_MODEL` in `.env` to the new id and start the API. Vectors are saved as they arrive, so after a failure the same command continues where it stopped. The index is switched in one transaction only once every vector is ready.
+
 Check the setup with real calls (uses about 3 to 4 of the daily requests):
 
 ```powershell
