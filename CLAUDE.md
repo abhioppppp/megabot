@@ -32,7 +32,8 @@ SQLite in WAL mode, three files under `data/`:
 The sqlite-vec extension is loaded on every connection; startup fails loudly if it cannot be loaded.
 
 ### LLM and embeddings
-- OpenRouter only, free models (ids ending in `:free`), through the OpenAI-compatible API.
+- OpenRouter only for LLM calls, free models (ids ending in `:free`), through the OpenAI-compatible API.
+- Embeddings run on this computer with `fastembed` (`EMBEDDING_PROVIDER=local`, no quota) or through a free OpenRouter model (`EMBEDDING_PROVIDER=openrouter`).
 - Model ids live in config, never hardcoded.
 - Decision models use the OpenRouter Decisions API, not chat completions. Free models only, ids in config.
 
@@ -42,7 +43,7 @@ The sqlite-vec extension is loaded on every connection; startup fails loudly if 
 
 ## Hard constraints
 
-- **Rate limits.** OpenRouter free quota is 20 requests/minute and 50 requests/day (1000/day if the account bought $10 of credits). All free models share it. Embedding calls count too. Design every feature to minimize LLM and embedding calls:
+- **Rate limits.** OpenRouter free quota is 20 requests/minute and 50 requests/day (1000/day if the account bought $10 of credits). All free models share it. OpenRouter embedding calls count too; local embeddings do not. Design every feature to minimize LLM and embedding calls:
   - batch embeddings
   - cache embeddings by content hash
   - merge guard + routing + hints into one decision request; call the LLM planner only for query rewrites, low confidence, uncertain guard or failure
@@ -88,6 +89,7 @@ Fill in as they come to exist.
 - List free decision models, no quota (inside `backend`): `uv run python -m app.scripts.list_decision_models`
 - Evaluate the planning step, uses quota (inside `backend`): `uv run python -m app.scripts.eval_planner run --planner llm --yes --limit 20` (or `--planner decision`); progress is saved under `data/evals` and the same command resumes
 - Report or rescore saved planner runs, no quota (inside `backend`): `uv run python -m app.scripts.eval_planner report ..\data\evals\planner-llm.jsonl ..\data\evals\planner-decision.jsonl`, `uv run python -m app.scripts.eval_planner rescore ..\data\evals\planner-decision.jsonl --llm-run ..\data\evals\planner-llm.jsonl --confidence 0.8`
+- Switch the embedding model (inside `backend`, API stopped, `data\app.db` backed up): set the `EMBEDDING_*` values in `.env`, then `uv run python -m app.scripts.reembed --yes`; without `--yes` it only prints the plan; uses quota only when `EMBEDDING_PROVIDER=openrouter`
 - Queue entity extraction for existing documents, needs `GRAPH_ENABLED=true` and the latest migration (inside `backend`): `uv run python -m app.scripts.backfill_entities`
 - Evaluate graph retrieval offline, no quota (inside `backend`): `uv run python -m app.scripts.eval_graph`; compares normal top 8, normal top 11 and graph on the original and the held-out questions; test databases and the report go to `data/evals/graph`
 - Same evaluation with real embeddings, uses quota (inside `backend`): `uv run python -m app.scripts.eval_graph --real-embeddings --yes`; prints the request count first and saves vectors in `data/evals/graph/embedding-cache` for reuse

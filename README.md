@@ -248,6 +248,26 @@ uv run python -m app.scripts.list_free_models
 
 Put your choices in `.env` as `ROUTER_MODELS`, `ANSWER_MODELS` and `EMBEDDING_MODEL`, and paste the printed `MODEL_CAPABILITIES` line. Choose the embedding model before uploading documents: changing it later means re-embedding everything.
 
+Embeddings can also run on this computer with `fastembed`, which needs no key, quota or extra program. The model (about 130 MB) is downloaded once into `data\models`:
+
+```dotenv
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=nomic-ai/nomic-embed-text-v1.5-Q
+EMBEDDING_DIM=768
+EMBEDDING_DOCUMENT_PREFIX=search_document:
+EMBEDDING_QUERY_PREFIX=search_query:
+RAG_MAX_VECTOR_DISTANCE=0.4
+```
+
+To change the embedding model later (for example when a free model is withdrawn), stop the API, back up `data\app.db`, set the new `EMBEDDING_*` values in `.env`, and run this inside `backend`. Without `--yes` it only prints the plan:
+
+```powershell
+uv run python -m app.scripts.reembed
+uv run python -m app.scripts.reembed --yes
+```
+
+Then start the API. Vectors are saved as they are made, so after a failure the same command continues where it stopped. The index is switched in one transaction only once every vector is ready. `RAG_MAX_VECTOR_DISTANCE` depends on the model, so check it after a switch.
+
 Check the setup with real calls (uses about 3 to 4 of the daily requests):
 
 ```powershell
@@ -359,8 +379,10 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `GRAPH_ENTITY_TERMS_FILE` | Optional JSONL file of extra entity patterns, one `{"label": "PERSON", "pattern": "Ravi"}` per line, relative to the repo root. Changing it marks every document's entities as stale for the backfill |
 | `HYBRID_DOCUMENT_CONTEXT_CHARACTERS` | Passage text passed to the SQL prompt when documents come first, default 3000 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
-| `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |
-| `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Fixed when the first migration runs; startup fails if it later differs |
+| `EMBEDDING_PROVIDER` | `openrouter` (default) or `local`, which runs the model on this computer with `fastembed` and uses no quota |
+| `EMBEDDING_MODEL` | Embedding model id, from OpenRouter or supported by `fastembed`. Required; recorded in `embedding_indexes` on first start |
+| `EMBEDDING_DOCUMENT_PREFIX`, `EMBEDDING_QUERY_PREFIX` | Labels some models expect before passages and questions, empty by default. After changing them, rebuild the vectors |
+| `EMBEDDING_DIM` | Vector size of the `chunk_vectors` table, default 1024. Vectors are truncated to it and L2-normalized. Set when the first migration runs; only `reembed` changes it, and startup fails if it differs |
 | `EMBED_BATCH_SIZE` | Texts per embedding request, default 64 |
 | `DAILY_LIMIT` | OpenRouter requests per UTC day, default 50 (1000 if the account bought $10 of credits) |
 | `QUOTA_MAX_WAIT_SECONDS` | How long a call waits for the 20-per-minute limit before failing, default 30 |

@@ -30,6 +30,7 @@ dependencies = [
     "mcp>=2.3.0",
     "spacy>=3.8,<4",
     "en-core-web-sm",
+    "fastembed==0.10.0",
 ]
 
 [dependency-groups]
@@ -64,5 +65,5 @@ check_untyped_defs = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["pandas", "pandas.*", "pyarrow", "pyarrow.*", "sqlite_vec", "magic", "rapidocr_onnxruntime", "docling.*"]
+module = ["pandas", "pandas.*", "pyarrow", "pyarrow.*", "sqlite_vec", "magic", "rapidocr_onnxruntime", "docling.*", "fastembed.*"]
 ignore_missing_imports = true

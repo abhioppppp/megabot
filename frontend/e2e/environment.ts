@@ -24,6 +24,8 @@ export const BACKEND_ENV: Record<string, string> = {
   FRONTEND_ORIGIN: WEB_URL,
   ROUTER_MODELS: 'e2e/router-model',
   ANSWER_MODELS: 'e2e/answer-model',
+  EMBEDDING_PROVIDER: 'openrouter',
+  RAG_MAX_VECTOR_DISTANCE: '0.6',
   EMBEDDING_MODEL: 'e2e/embedding-model',
   PLANNER_MODE: 'decision',
   DECISION_MODEL: 'e2e/decision-model:free',

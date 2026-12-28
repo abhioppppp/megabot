@@ -50,7 +50,9 @@ def configuration_problem(settings: Settings) -> str | None:
 
 
 def cache_settings(settings: Settings, directory: Path = EMBEDDING_CACHE_DIRECTORY) -> Settings:
-    return settings.model_copy(update={"data_dir": directory})
+    return settings.model_copy(
+        update={"data_dir": directory, "embedding_document_prefix": "", "embedding_query_prefix": ""}
+    )
 
 
 async def saved_vectors(

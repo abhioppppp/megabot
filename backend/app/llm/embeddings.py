@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.llm.attempts import FallbackRunner
 from app.llm.errors import EmbeddingDimensionError, LLMConfigurationError, ModelRejected
+from app.llm.local_embeddings import LocalEmbeddingModel
 from app.llm.responses import (
     raise_for_embedded_error,
     raise_for_failed_response,
@@ -44,6 +45,10 @@ def truncate_and_normalize(vector: Sequence[float], dimension: int) -> list[floa
     if norm == 0.0:
         raise EmbeddingDimensionError("The model returned an all-zero vector")
     return [value / norm for value in truncated]
+
+
+def with_prefix(prefix: str, text: str) -> str:
+    return f"{prefix.strip()} {text}" if prefix.strip() else text
 
 
 def pack_vector(vector: Sequence[float]) -> bytes:
@@ -92,19 +97,23 @@ class EmbeddingClient:
         runner: FallbackRunner,
         session_factory: async_sessionmaker[AsyncSession],
         clock: MonotonicClock = time.perf_counter,
+        local_model: LocalEmbeddingModel | None = None,
+        prefix: str = "",
     ) -> None:
         self._settings = settings
         self._http = http_client
         self._runner = runner
         self._session_factory = session_factory
         self._clock = clock
+        self._local_model = local_model
+        self._prefix = prefix
 
     @property
     def model(self) -> str:
         return self._settings.embedding_model
 
     def _ensure_configured(self) -> None:
-        if not self._settings.openrouter_api_key:
+        if self._local_model is None and not self._settings.openrouter_api_key:
             raise LLMConfigurationError("OPENROUTER_API_KEY is not set in .env")
         if not self.model:
             raise LLMConfigurationError("EMBEDDING_MODEL is not set in .env")
@@ -144,6 +153,9 @@ class EmbeddingClient:
             await session.commit()
 
     async def _request_batch(self, texts: Sequence[str], meter: CallMeter) -> EmbeddingBatch:
+        if self._local_model is not None:
+            return EmbeddingBatch(vectors=await self._local_model.embed(texts), prompt_tokens=None)
+
         async def send(model: str) -> EmbeddingBatch:
             try:
                 response = await self._http.post(
@@ -164,12 +176,13 @@ class EmbeddingClient:
         if not texts:
             return EmbeddingResult([], self.model, cache_hits=0, requests=0, latency_ms=0)
         self._ensure_configured()
-        hashes = [content_hash(text) for text in texts]
+        prepared = [with_prefix(self._prefix, text) for text in texts]
+        hashes = [content_hash(text) for text in prepared]
         vectors_by_hash = await self._load_cached(list(dict.fromkeys(hashes)))
         cache_hits = sum(1 for hash_value in hashes if hash_value in vectors_by_hash)
         missing = {
             hash_value: text
-            for hash_value, text in zip(hashes, texts, strict=True)
+            for hash_value, text in zip(hashes, prepared, strict=True)
             if hash_value not in vectors_by_hash
         }
         meter = CallMeter(first_model=self.model)
@@ -219,4 +232,5 @@ class EmbeddingClient:
             new_vectors.update(normalized)
             if batch.prompt_tokens is not None:
                 prompt_tokens = (prompt_tokens or 0) + batch.prompt_tokens
-        return new_vectors, len(batches), prompt_tokens
+        requests = 0 if self._local_model is not None else len(batches)
+        return new_vectors, requests, prompt_tokens

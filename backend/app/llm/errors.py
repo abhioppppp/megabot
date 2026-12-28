@@ -86,6 +86,10 @@ class EmbeddingDimensionError(LLMError):
     pass
 
 
+class LocalEmbeddingFailed(LLMError):
+    pass
+
+
 class DecisionError(LLMError):
     def __init__(self, model: str, reason: str, requests: int) -> None:
         super().__init__(f"{model}: {reason}")
