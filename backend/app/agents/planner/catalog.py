@@ -1,13 +1,15 @@
 import json
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.tools.registry import ToolDescription, ToolRegistry
+from app.llm.types import ChatMessage
 from app.models import Document
-from app.services.sql_catalog import CatalogTable, load_user_catalog
+from app.services.sql_catalog import CatalogTable, identifier_tokens, load_user_catalog
 
 DocumentKind = Literal["prose", "table", "hybrid"]
 
@@ -15,6 +17,8 @@ STORE_KINDS: dict[str, DocumentKind] = {"vector": "prose", "sql": "table", "both
 SEARCHABLE_KINDS: frozenset[DocumentKind] = frozenset({"prose", "hybrid"})
 READY_STATUS = "ready"
 DESCRIPTION_CHARACTERS = 60
+QUESTION_WEIGHT = 3
+EARLIER_QUESTION_WEIGHT = 1
 TRUNCATION_NOTE = "\n(catalog truncated)"
 
 
@@ -99,6 +103,29 @@ async def build_catalog(
         tables=[table_entry(table, columns_per_table) for table in tables],
         tools=registry.list_for_planner(),
         column_names=column_names,
+    )
+
+
+def table_words(table: CatalogTableEntry) -> set[str]:
+    columns = " ".join(f"{column.name} {column.description}" for column in table.columns)
+    return identifier_tokens(f"{table.label} {columns}")
+
+
+def previous_question(history: Sequence[ChatMessage]) -> str:
+    return next((message["content"] for message in reversed(history) if message["role"] == "user"), "")
+
+
+def most_relevant_first(catalog: PlannerCatalog, question: str, history: Sequence[ChatMessage]) -> PlannerCatalog:
+    asked = identifier_tokens(question)
+    asked_before = identifier_tokens(previous_question(history))
+
+    def relevance(words: set[str]) -> int:
+        return QUESTION_WEIGHT * len(words & asked) + EARLIER_QUESTION_WEIGHT * len(words & asked_before)
+
+    return replace(
+        catalog,
+        documents=sorted(catalog.documents, key=lambda document: -relevance(identifier_tokens(document.name))),
+        tables=sorted(catalog.tables, key=lambda table: -relevance(table_words(table))),
     )
 
 

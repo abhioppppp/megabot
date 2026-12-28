@@ -1,6 +1,11 @@
 import re
+from collections.abc import Iterable
 
-from app.agents.planner.catalog import SEARCHABLE_KINDS, PlannerCatalog
+from app.agents.planner.catalog import (
+    SEARCHABLE_KINDS,
+    CatalogTableEntry,
+    PlannerCatalog,
+)
 from app.agents.planner.schema import (
     PART_ROUTES,
     DroppedPart,
@@ -46,6 +51,13 @@ SCHEMA_WORDS = frozenset(
 LISTING_WORDS = frozenset(
     {"file", "files", "document", "documents", "doc", "docs", "pdf", "pdfs", "upload", "uploads", "uploaded"}
 )
+RANKING_WORDS = frozenset(
+    {
+        "most", "fewest", "least", "highest", "lowest", "largest", "smallest", "biggest", "top", "bottom",
+        "maximum", "minimum", "rank", "ranked", "ranking",
+    }
+)
+MIN_MATCHING_COLUMNS = 2
 GENERIC_COLUMN_WORDS = frozenset({"name", "date", "type", "number", "code", "value", "status", "file", "document"})
 
 
@@ -235,13 +247,17 @@ def steer_to_documents(plan: Plan, question: str, catalog: PlannerCatalog) -> Pl
     )
 
 
-def column_words(catalog: PlannerCatalog) -> set[str]:
+def words_in_columns(column_names: Iterable[str]) -> set[str]:
     return {
         singular(word)
-        for column in catalog.column_names
+        for column in column_names
         for word in FILENAME_WORD_PATTERN.findall(column.lower().replace("_", " "))
         if len(word) >= MIN_COLUMN_WORD_LENGTH and word not in GENERIC_COLUMN_WORDS and word not in STOPWORDS
     }
+
+
+def column_words(catalog: PlannerCatalog) -> set[str]:
+    return words_in_columns(catalog.column_names)
 
 
 def table_name_words(catalog: PlannerCatalog) -> set[str]:
@@ -273,5 +289,38 @@ def steer_to_tables(plan: Plan, question: str, catalog: PlannerCatalog) -> Plan 
             "tool_call": None,
             "reason": "The planner wanted to list your files first, but the answer is in your tables, so they are "
             "queried directly.",
+        }
+    )
+
+
+def asks_for_ranking_or_total(question: str) -> bool:
+    normalized = normalize(question)
+    words = set(WORD_PATTERN.findall(normalized))
+    return bool(words & RANKING_WORDS) or mentions_aggregate(normalized, words)
+
+
+def table_with_the_answer(question: str, catalog: PlannerCatalog) -> CatalogTableEntry | None:
+    if not asks_for_ranking_or_total(question):
+        return None
+    asked = question_words(question)
+    for table in catalog.tables:
+        if len(asked & words_in_columns(column.name for column in table.columns)) >= MIN_MATCHING_COLUMNS:
+            return table
+    return None
+
+
+def steer_to_text_and_table(plan: Plan, question: str, catalog: PlannerCatalog) -> Plan | None:
+    if not plan.safe or plan.route != "rag":
+        return None
+    table = table_with_the_answer(plan.query_for(question), catalog)
+    if table is None:
+        return None
+    return plan.model_copy(
+        update={
+            "route": "hybrid",
+            "combine": ["documents", "data"],
+            "documents_first": False,
+            "reason": f"Your question asks for figures that are in a table from {table.label}, so that table is "
+            "queried as well as your documents.",
         }
     )
