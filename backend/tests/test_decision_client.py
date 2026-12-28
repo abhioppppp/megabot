@@ -153,3 +153,40 @@ async def test_a_quota_error_releases_the_half_open_trial(tmp_path: Path) -> Non
 
         assert breaker.allows_request()
     assert route.call_count == 1
+
+
+async def test_a_rate_limited_decision_is_asked_once_more_after_a_wait(tmp_path: Path) -> None:
+    recorder = Recorder()
+    async with llm_environment(decision_settings(tmp_path)) as env:
+        with respx.mock:
+            route = respx.post(DECISIONS_URL).mock(side_effect=[error_reply(429, "busy"), decision_reply(agent="sql")])
+            with recording_calls(recorder):
+                result = await env.services.decisions.decide(QUESTIONS, "state")
+            assert route.call_count == 2
+        assert env.clock.sleeps == [2.0]
+        assert (await env.services.quota.status()).used == 2
+
+    assert result.requests == 2
+    assert [(record.requests, record.ok) for record in recorder.records] == [(1, False), (1, True)]
+
+
+async def test_a_decision_that_stays_rate_limited_fails_after_one_retry(tmp_path: Path) -> None:
+    async with llm_environment(decision_settings(tmp_path)) as env:
+        with respx.mock:
+            route = respx.post(DECISIONS_URL).mock(return_value=error_reply(429, "busy"))
+            with pytest.raises(DecisionHTTPError) as raised:
+                await env.services.decisions.decide(QUESTIONS, "state")
+            assert route.call_count == 2
+
+    assert raised.value.requests == 2
+
+
+@pytest.mark.parametrize("overrides", [{"decision_rate_limit_retry_seconds": 0}, {"circuit_failure_threshold": 1}])
+async def test_no_retry_when_it_is_off_or_the_circuit_opened(tmp_path: Path, overrides: dict[str, object]) -> None:
+    async with llm_environment(decision_settings(tmp_path, **overrides)) as env:
+        with respx.mock:
+            route = respx.post(DECISIONS_URL).mock(return_value=error_reply(429, "busy"))
+            with pytest.raises(DecisionHTTPError):
+                await env.services.decisions.decide(QUESTIONS, "state")
+            assert route.call_count == 1
+        assert env.clock.sleeps == []

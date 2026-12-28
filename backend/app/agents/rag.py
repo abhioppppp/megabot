@@ -1,9 +1,10 @@
-from collections.abc import AsyncIterable, AsyncIterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from pydantic import BaseModel, Field
 
+from app.agents.answer_stream import StreamingGateway, write_answer_text
 from app.agents.retrieval_decision import (
     DecisionInput,
     GraphCandidate,
@@ -51,10 +52,6 @@ GRADE_PROMPT = (
     "Decide which numbered passages contain information that helps answer the question. "
     "Return only the numbers of the helpful passages."
 )
-
-
-class StreamingGateway(Protocol):
-    def chat_stream(self, messages: Sequence[ChatMessage], tier: Tier) -> AsyncIterable[str]: ...
 
 
 class StructuredGateway(Protocol):
@@ -382,21 +379,10 @@ def build_rag_prompt(
     ]
 
 
-async def close_stream(iterator: AsyncIterator[str]) -> None:
-    aclose = getattr(iterator, "aclose", None)
-    if aclose is not None:
-        await aclose()
-
-
 async def generate(ctx: RagContext, state: RagState, instruction: str = "") -> None:
     async with trace_step(ctx.run, "generation", {"tier": ANSWER_TIER, "sources": len(state.sources)}) as step:
         prompt = build_rag_prompt(ctx.history, state.query, state.sources, instruction)
-        deltas = aiter(ctx.deps.gateway.chat_stream(prompt, ANSWER_TIER))
-        try:
-            async for delta in deltas:
-                await ctx.emit_token(delta)
-        finally:
-            await close_stream(deltas)
+        await write_answer_text(ctx.deps.gateway, prompt, ANSWER_TIER, ctx.emit_token)
         state.answered_from_documents = True
         state.citations = ctx.citations()
         step.record(characters=len("".join(ctx.parts)), citations=len(state.citations))

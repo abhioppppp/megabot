@@ -3,7 +3,8 @@ from typing import Any, TypedDict
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.agents.rag import RagDependencies, StreamingGateway, StructuredGateway
+from app.agents.answer_stream import StreamingGateway
+from app.agents.rag import RagDependencies, StructuredGateway
 from app.agents.sql import PlannerGateway, SqlDependencies
 from app.agents.tools.registry import ToolRegistry
 from app.agents.trace import TraceEmitter

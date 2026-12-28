@@ -1,14 +1,17 @@
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 import respx
+from pydantic import BaseModel
 
 from app.agents.planner.catalog import (
     CatalogColumn,
     CatalogDocument,
     CatalogTableEntry,
     PlannerCatalog,
+    most_relevant_first,
     render_catalog,
 )
 from app.agents.planner.planner import call_planner, decide_plan, planner_instructions
@@ -18,9 +21,11 @@ from app.agents.planner.rules import (
     pre_route,
     sanitize,
     steer_to_documents,
+    steer_to_text_and_table,
 )
 from app.agents.planner.schema import Plan, ToolCallRequest
 from app.agents.tools.registry import ToolRegistry
+from app.llm.types import ChatMessage, StructuredResult, Tier
 from tests.conftest import build_test_settings
 from tests.llm_fakes import CHAT_URL, chat_reply, llm_environment
 from tests.tool_fakes import build_echo_registry
@@ -317,3 +322,96 @@ def test_the_prompt_shows_readable_document_names_and_the_document_rule() -> Non
 
     assert "- Megabot Theory Book Phases 1-10.pdf (hybrid)" in prompt
     assert "appears in a document name" in prompt
+
+
+def crowded_catalog() -> PlannerCatalog:
+    unrelated = [
+        CatalogTableEntry(f"ds_other_{index}", "theory book.pdf", [CatalogColumn("layer", ""), CatalogColumn("why", "")], 0)
+        for index in range(60)
+    ]
+    library = CatalogTableEntry(
+        "ds_library", "library_report.pdf (table on page 1)", [CatalogColumn("branch", ""), CatalogColumn("visits", "")], 0
+    )
+    return PlannerCatalog(
+        documents=[CatalogDocument("theory book.pdf", "hybrid"), CatalogDocument("library_report.pdf", "hybrid")],
+        tables=[*unrelated, library],
+    )
+
+
+class RecordingPlanner:
+    def __init__(self) -> None:
+        self.prompt = ""
+
+    async def generate_structured[SchemaType: BaseModel](
+        self, schema: type[SchemaType], messages: Sequence[ChatMessage], tier: Tier
+    ) -> StructuredResult[SchemaType]:
+        self.prompt = messages[0]["content"]
+        return StructuredResult(value=schema.model_validate({"route": "chat"}), calls=[])
+
+
+@pytest.mark.parametrize(
+    ("question", "history"),
+    [
+        ("Which library branch had the most visits, and why did visits rise overall?", []),
+        (
+            "And which one had the fewest?",
+            [
+                {"role": "user", "content": "Which library branch had the most visits?"},
+                {"role": "assistant", "content": "Central."},
+            ],
+        ),
+    ],
+)
+async def test_the_table_a_question_needs_survives_the_catalog_limit(question: str, history: list[ChatMessage]) -> None:
+    catalog = crowded_catalog()
+    assert "ds_library" not in render_catalog(catalog, 2000)
+    planner = RecordingPlanner()
+
+    await decide_plan(planner, build_echo_registry(), question, history, catalog, 6, 2000)
+
+    assert "ds_library" in planner.prompt
+    assert "(catalog truncated)" in planner.prompt
+
+
+def test_unrelated_questions_keep_the_catalog_order() -> None:
+    catalog = crowded_catalog()
+
+    assert most_relevant_first(catalog, "What is the weather?", []) == catalog
+
+
+def test_the_prompt_explains_combined_questions_only_with_documents_and_tables() -> None:
+    rule = "even when both are in the same file"
+
+    assert rule in planner_instructions(crowded_catalog(), 4000)
+    assert rule not in planner_instructions(tables_only(), 4000)
+    assert rule not in planner_instructions(documents_only(), 4000)
+
+
+@pytest.mark.parametrize(
+    ("question", "rewritten"),
+    [
+        ("Which library branch had the most visits?", ""),
+        ("And which one had the fewest?", "Which library branch had the fewest visits?"),
+        ("How many visits did each branch get?", ""),
+    ],
+)
+def test_a_documents_plan_also_queries_the_table_that_has_the_figures(question: str, rewritten: str) -> None:
+    steered = steer_to_text_and_table(Plan(route="rag", rewritten_query=rewritten), question, crowded_catalog())
+
+    assert steered is not None
+    assert (steered.route, steered.parts()) == ("hybrid", ["documents", "data"])
+    assert "library_report.pdf" in steered.reason
+
+
+@pytest.mark.parametrize(
+    ("plan", "question"),
+    [
+        (Plan(route="rag"), "What did members ask for most?"),
+        (Plan(route="rag"), "Why did visits rise at the branch?"),
+        (Plan(route="rag"), "Which branch is the most popular?"),
+        (Plan(route="sql"), "Which library branch had the most visits?"),
+        (Plan(route="rag", safe=False), "Which library branch had the most visits?"),
+    ],
+)
+def test_documents_plans_without_table_figures_are_left_alone(plan: Plan, question: str) -> None:
+    assert steer_to_text_and_table(plan, question, crowded_catalog()) is None

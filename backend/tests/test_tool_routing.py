@@ -125,3 +125,60 @@ def test_the_planner_prompt_lists_every_tool_with_its_schema_and_examples(tmp_pa
     assert '"show sales by region as a bar chart" -> route tool, tool_call make_chart' in prompt
     assert '"who was Alan Turing" -> route tool, tool_call wikipedia_lookup' in prompt
     assert '"which are my most starred repos" -> route tool, tool_call github_search_repositories' in prompt
+
+
+def salaries_catalog(registry: ToolRegistry) -> PlannerCatalog:
+    names = ("name", "president_number", "term", "annual_salary_usd", "what_it_does", "how", "the_file")
+    return PlannerCatalog(
+        documents=[CatalogDocument("president_salaries.csv", "table"), CatalogDocument("handbook.pdf", "prose")],
+        tables=[
+            CatalogTableEntry("ds_salaries", "president_salaries.csv", [CatalogColumn(name, "") for name in names], 0)
+        ],
+        tools=registry.list_for_planner(),
+        column_names=frozenset(names),
+    )
+
+
+async def listing_decision(question: str, tmp_path: Path) -> Plan:
+    registry = full_registry(tmp_path)
+    plan = Plan(route="tool", tool_call=ToolCallRequest(tool="list_documents", args={}), reason="Inspect the tables.")
+    return (await decide_plan(OnePlan(plan), registry, question, [], salaries_catalog(registry), 6, 4000)).plan
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Which presidents in my salary table earned 200,000 dollars a year?",
+        "What was the highest salary in the file I uploaded?",
+        "How many presidents are listed?",
+    ],
+)
+async def test_listing_files_for_a_data_question_becomes_sql(question: str, tmp_path: Path) -> None:
+    plan = await listing_decision(question, tmp_path)
+
+    assert plan.route == "sql"
+    assert plan.tool_call is None
+    assert "list your files" in plan.reason
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What files do I have?",
+        "How many files do I have?",
+        "Which tables did I upload and what columns do they have?",
+        "What columns does president_salaries.csv have?",
+        "Is president_salaries.csv ready yet?",
+        "Is my latest upload ready yet?",
+    ],
+)
+async def test_questions_about_the_files_themselves_keep_the_listing_tool(question: str, tmp_path: Path) -> None:
+    assert (await listing_decision(question, tmp_path)).route == "tool"
+
+
+def test_the_prompt_says_not_to_look_up_tables_only_when_there_are_tables(tmp_path: Path) -> None:
+    registry = full_registry(tmp_path)
+    rule = "never use a tool to look them up first"
+
+    assert rule in planner_instructions(salaries_catalog(registry), 8000)
+    assert rule not in planner_instructions(PlannerCatalog(tools=registry.list_for_planner()), 8000)

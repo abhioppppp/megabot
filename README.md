@@ -365,6 +365,7 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `DECISION_MODEL` | Free decision model id ending in `:free`, required when `PLANNER_MODE=decision`. List them with `uv run python -m app.scripts.list_decision_models` |
 | `DECISION_CONFIDENCE_THRESHOLD` | Lowest probability of the chosen agent that skips the LLM planner, default 0.7 |
 | `DECISION_TIMEOUT_SECONDS` | Time limit for one decision request before the LLM planner takes over, default 10 |
+| `DECISION_RATE_LIMIT_RETRY_SECONDS` | Wait before asking a rate-limited (429) decision model once more, default 2. The retry costs one extra request; 0 turns it off |
 | `DECISION_GUARD_ALLOW_THRESHOLD` | Injection probability at or below which a message is treated as safe, default 0.2 |
 | `DECISION_GUARD_BLOCK_THRESHOLD` | Injection probability at or above which a message is refused without the LLM planner, default 0.8. Values in between call the LLM planner |
 | `DECISION_REWRITE_THRESHOLD` | needs_rewrite probability at or above which the LLM planner rewrites the question, default 0.5 |
