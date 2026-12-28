@@ -78,5 +78,5 @@ def build_llm_services(
         gateway=LLMGateway(settings, client, runner, breakers),
         embeddings=embedding_client(settings.embedding_document_prefix),
         query_embeddings=embedding_client(settings.embedding_query_prefix),
-        decisions=DecisionClient(settings, client, quota, breakers),
+        decisions=DecisionClient(settings, client, quota, breakers, sleep=sleep),
     )

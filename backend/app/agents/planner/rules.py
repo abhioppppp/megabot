@@ -10,6 +10,7 @@ from app.agents.planner.schema import (
     PlanRoute,
 )
 from app.agents.tools.registry import ToolArgumentsError, ToolRegistry, UnknownToolError
+from app.services.retrieval import STOPWORDS
 
 WORD_PATTERN = re.compile(r"[a-z0-9_']+")
 SMALL_TALK_PATTERN = re.compile(
@@ -37,6 +38,15 @@ GENERIC_FILENAME_WORDS = frozenset(
 )
 KNOWLEDGE_LOOKUP_TOOLS = frozenset({"wikipedia_lookup"})
 MIN_FILENAME_WORD_LENGTH = 3
+MIN_COLUMN_WORD_LENGTH = 4
+LISTING_TOOL = "list_documents"
+SCHEMA_WORDS = frozenset(
+    {"column", "columns", "contain", "contains", "tables", "ready", "status", "processed", "processing", "failed"}
+)
+LISTING_WORDS = frozenset(
+    {"file", "files", "document", "documents", "doc", "docs", "pdf", "pdfs", "upload", "uploads", "uploaded"}
+)
+GENERIC_COLUMN_WORDS = frozenset({"name", "date", "type", "number", "code", "value", "status", "file", "document"})
 
 
 def normalize(text: str) -> str:
@@ -221,5 +231,47 @@ def steer_to_documents(plan: Plan, question: str, catalog: PlannerCatalog) -> Pl
             "documents_first": False,
             "tool_call": None,
             "reason": steer_reason(plan, word, filename),
+        }
+    )
+
+
+def column_words(catalog: PlannerCatalog) -> set[str]:
+    return {
+        singular(word)
+        for column in catalog.column_names
+        for word in FILENAME_WORD_PATTERN.findall(column.lower().replace("_", " "))
+        if len(word) >= MIN_COLUMN_WORD_LENGTH and word not in GENERIC_COLUMN_WORDS and word not in STOPWORDS
+    }
+
+
+def table_name_words(catalog: PlannerCatalog) -> set[str]:
+    return {word for document in catalog.documents if document.kind == "table" for word in name_words(document.name)}
+
+
+def asks_for_table_data(question: str, catalog: PlannerCatalog) -> bool:
+    normalized = normalize(question)
+    words = set(WORD_PATTERN.findall(normalized))
+    if not catalog.has_tables or words & SCHEMA_WORDS:
+        return False
+    if question_words(question) & column_words(catalog):
+        return True
+    if words & LISTING_WORDS:
+        return False
+    return mentions_aggregate(normalized, words) or bool(question_words(question) & table_name_words(catalog))
+
+
+def steer_to_tables(plan: Plan, question: str, catalog: PlannerCatalog) -> Plan | None:
+    if not plan.safe or plan.route != "tool" or plan.tool_call is None or plan.tool_call.tool != LISTING_TOOL:
+        return None
+    if not asks_for_table_data(question, catalog):
+        return None
+    return plan.model_copy(
+        update={
+            "route": "sql",
+            "combine": [],
+            "documents_first": False,
+            "tool_call": None,
+            "reason": "The planner wanted to list your files first, but the answer is in your tables, so they are "
+            "queried directly.",
         }
     )

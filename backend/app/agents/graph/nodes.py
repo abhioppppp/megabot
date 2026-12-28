@@ -3,6 +3,7 @@ from typing import Any
 import structlog
 from langgraph.runtime import Runtime
 
+from app.agents.answer_stream import write_answer_text
 from app.agents.graph.critic_loop import AnsweredFromDocuments, review_answer
 from app.agents.graph.runtime import ChatMode, GraphContext, GraphState
 from app.agents.planner.catalog import build_catalog
@@ -398,14 +399,7 @@ def chat_parent(state: GraphState) -> str:
 async def chat_node(state: GraphState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     ctx = runtime.context
     async with trace_step(ctx.run, "chat_node", {"tier": CHAT_TIER}, parent=chat_parent(state)) as step:
-        deltas = aiter(ctx.deps.gateway.chat_stream(chat_messages(state, ctx), CHAT_TIER))
-        try:
-            async for delta in deltas:
-                await ctx.emit_token(delta)
-        finally:
-            aclose = getattr(deltas, "aclose", None)
-            if aclose is not None:
-                await aclose()
-        step.record(characters=len(ctx.output.text()), chat_requests=1)
+        requests = await write_answer_text(ctx.deps.gateway, chat_messages(state, ctx), CHAT_TIER, ctx.emit_token)
+        step.record(characters=len(ctx.output.text()), chat_requests=requests)
     return {"answered": True}
 

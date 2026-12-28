@@ -5,8 +5,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.agents.answer_stream import StreamingGateway
 from app.agents.graph.builder import ChatGraph
-from app.agents.rag import StreamingGateway, StructuredGateway
+from app.agents.rag import StructuredGateway
 from app.agents.sql import PlannerGateway
 from app.agents.tools.defaults import ToolServices
 from app.agents.tools.registry import ToolRegistry

@@ -1,12 +1,12 @@
 import math
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.agents.rag import StreamingGateway
+from app.agents.answer_stream import StreamingGateway, write_answer_text
 from app.agents.trace import TraceEmitter, trace_step
 from app.agents.untrusted import UNTRUSTED_RULE
 from app.core.config import Settings
@@ -405,21 +405,6 @@ def plain_answer(extra: SqlResultExtra) -> str:
     return f"Here is the result: {rows} {noun} from {table_labels(extra.tables_used)}."
 
 
-async def close_stream(iterator: AsyncIterator[str]) -> None:
-    aclose = getattr(iterator, "aclose", None)
-    if aclose is not None:
-        await aclose()
-
-
-async def stream_answer(ctx: SqlContext, messages: list[ChatMessage]) -> None:
-    deltas = aiter(ctx.deps.gateway.chat_stream(messages, ANSWER_TIER))
-    try:
-        async for delta in deltas:
-            await ctx.emit_token(delta)
-    finally:
-        await close_stream(deltas)
-
-
 async def answer_from_result(ctx: SqlContext, state: SqlState, result: SqlResultSet, extra: SqlResultExtra) -> None:
     settings = ctx.deps.settings
     async with trace_step(ctx.run, "answer", {"summarize": settings.sql_summarize}) as step:
@@ -427,9 +412,10 @@ async def answer_from_result(ctx: SqlContext, state: SqlState, result: SqlResult
             await ctx.emit_token(plain_answer(extra))
             step.record(chat_requests=0)
             return
-        await stream_answer(ctx, answer_messages(state.question, result, extra, settings.sql_summary_rows))
-        state.chat_requests += 1
-        step.record(chat_requests=1, total_chat_requests=state.chat_requests)
+        messages = answer_messages(state.question, result, extra, settings.sql_summary_rows)
+        requests = await write_answer_text(ctx.deps.gateway, messages, ANSWER_TIER, ctx.emit_token)
+        state.chat_requests += requests
+        step.record(chat_requests=requests, total_chat_requests=state.chat_requests)
 
 
 def declined_message(reason: str, catalog: Sequence[CatalogTable]) -> str:

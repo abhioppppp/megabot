@@ -1,13 +1,13 @@
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated, Any, Literal, Protocol
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import Settings
-from app.llm.circuit_breaker import CircuitBreaker, CircuitBreakerRegistry
+from app.llm.circuit_breaker import CircuitBreaker, CircuitBreakerRegistry, CircuitState
 from app.llm.errors import (
     DecisionError,
     DecisionHTTPError,
@@ -19,11 +19,12 @@ from app.llm.errors import (
 from app.llm.quota import QuotaController
 from app.llm.responses import describe_error_body, read_json_body
 from app.llm.telemetry import CallMeter, report_call
-from app.llm.types import MonotonicClock
+from app.llm.types import MonotonicClock, SleepFunction
 
 DECISIONS_PATH = "decisions"
 DECISION_TIER = "decision"
 MAX_REASON_CHARACTERS = 300
+RATE_LIMITED_STATUS_CODE = 429
 
 
 class NoulCriteria(BaseModel):
@@ -122,12 +123,14 @@ class DecisionClient:
         quota: QuotaController,
         breakers: CircuitBreakerRegistry,
         clock: MonotonicClock = time.perf_counter,
+        sleep: SleepFunction = asyncio.sleep,
     ) -> None:
         self._settings = settings
         self._http = http_client
         self._quota = quota
         self._breakers = breakers
         self._clock = clock
+        self._sleep = sleep
 
     def _configured_model(self) -> str:
         model = self._settings.decision_model
@@ -176,9 +179,32 @@ class DecisionClient:
         breaker.record_success()
         return parsed
 
+    def _may_retry(self, error: DecisionHTTPError) -> bool:
+        return (
+            error.status_code == RATE_LIMITED_STATUS_CODE
+            and self._settings.decision_rate_limit_retry_seconds > 0
+            and self._breakers.for_model(error.model).state is CircuitState.CLOSED
+        )
+
     async def decide(self, questions: dict[str, DecisionQuestion], state: str) -> DecisionResult:
         model = self._configured_model()
         request = DecisionRequest(model=model, questions=questions, state=state)
+        started = self._clock()
+        try:
+            return await self._decide_once(request)
+        except DecisionHTTPError as error:
+            if not self._may_retry(error):
+                raise
+        await self._sleep(self._settings.decision_rate_limit_retry_seconds)
+        try:
+            result = await self._decide_once(request)
+        except DecisionError as error:
+            error.requests += 1
+            raise
+        return replace(result, requests=result.requests + 1, latency_ms=self._elapsed_ms(started))
+
+    async def _decide_once(self, request: DecisionRequest) -> DecisionResult:
+        model = request.model
         breaker = self._open_breaker(model)
         try:
             await self._quota.acquire()

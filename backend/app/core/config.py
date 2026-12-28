@@ -115,6 +115,7 @@ class Settings(BaseSettings):
     decision_model: str = ""
     decision_confidence_threshold: Probability = 0.7
     decision_timeout_seconds: float = Field(default=10.0, gt=0)
+    decision_rate_limit_retry_seconds: float = Field(default=2.0, ge=0)
     decision_guard_allow_threshold: Probability = 0.2
     decision_guard_block_threshold: Probability = 0.8
     decision_rewrite_threshold: Probability = 0.5

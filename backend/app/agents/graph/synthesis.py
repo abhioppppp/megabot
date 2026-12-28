@@ -3,6 +3,7 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
+from app.agents.answer_stream import write_answer_text
 from app.agents.graph.nodes import PART_NODES, rag_handed_off, read_plan
 from app.agents.graph.runtime import GraphContext, GraphState
 from app.agents.planner.schema import Plan, PlanPart
@@ -121,17 +122,6 @@ def synthesis_messages(
     ]
 
 
-async def stream_synthesis(ctx: GraphContext, messages: list[ChatMessage]) -> None:
-    deltas = aiter(ctx.deps.gateway.chat_stream(messages, SYNTHESIS_TIER))
-    try:
-        async for delta in deltas:
-            await ctx.emit_token(delta)
-    finally:
-        aclose = getattr(deltas, "aclose", None)
-        if aclose is not None:
-            await aclose()
-
-
 def remembered_history(state: GraphState, ctx: GraphContext, limit: int) -> list[ChatMessage]:
     turn: list[ChatMessage] = [
         {"role": "user", "content": state["question"]},
@@ -146,9 +136,14 @@ async def write_answer(state: GraphState, ctx: GraphContext, plan: Plan, problem
         return {"refused": True, "chat_requests": 0}
     if state.get("answered"):
         return {"skipped": "the agent already wrote the answer", "chat_requests": 0}
-    await stream_synthesis(ctx, synthesis_messages(state, ctx, plan.query_for(state["question"]), problems))
+    messages = synthesis_messages(state, ctx, plan.query_for(state["question"]), problems)
+    requests = await write_answer_text(ctx.deps.gateway, messages, SYNTHESIS_TIER, ctx.emit_token)
     ctx.output.citations = map_citations(ctx.output.text(), ctx.output.sources)
-    return {"chat_requests": 1, "citations": len(ctx.output.citations), "unavailable": [p["part"] for p in problems]}
+    return {
+        "chat_requests": requests,
+        "citations": len(ctx.output.citations),
+        "unavailable": [p["part"] for p in problems],
+    }
 
 
 def synthesis_inputs(state: GraphState, plan: Plan) -> list[str]:
