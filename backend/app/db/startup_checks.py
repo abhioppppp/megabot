@@ -7,6 +7,7 @@ from app.core.config import Settings
 from app.db.health import check_vector_extension
 from app.db.migrations import current_revision, head_revision
 from app.ingestion.entity_extraction import SPACY_MODEL, model_is_installed
+from app.llm.local_embeddings import local_model_dimension
 from app.models import EmbeddingIndex
 from app.services.entity_terms import EntityTermsError, load_entity_terms
 
@@ -49,6 +50,20 @@ def ensure_embedding_model(settings: Settings) -> None:
         )
     if settings.embedding_dim <= 0 or settings.embed_batch_size <= 0:
         raise StartupCheckError("EMBEDDING_DIM and EMBED_BATCH_SIZE must be positive")
+    if settings.embedding_provider == "local":
+        ensure_local_embedding_model(settings)
+
+
+def ensure_local_embedding_model(settings: Settings) -> None:
+    dimension = local_model_dimension(settings.embedding_model)
+    if dimension is None:
+        raise StartupCheckError(
+            f"EMBEDDING_PROVIDER is local but fastembed does not support {settings.embedding_model!r}."
+        )
+    if settings.embedding_dim > dimension:
+        raise StartupCheckError(
+            f"EMBEDDING_DIM is {settings.embedding_dim} but {settings.embedding_model} only makes {dimension}."
+        )
 
 
 FREE_MODEL_SUFFIX = ":free"
@@ -141,7 +156,8 @@ async def ensure_embedding_index(
         if active_index.model != settings.embedding_model:
             raise StartupCheckError(
                 f"EMBEDDING_MODEL is {settings.embedding_model!r} but the active embedding "
-                f"index uses {active_index.model!r}. Vectors from different models cannot be mixed."
+                f"index uses {active_index.model!r}. Vectors from different models cannot be mixed. "
+                "Switch the index with: uv run python -m app.scripts.reembed"
             )
 
 

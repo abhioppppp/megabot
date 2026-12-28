@@ -12,6 +12,7 @@ from app.llm.decisions import DecisionClient
 from app.llm.embeddings import EmbeddingClient
 from app.llm.gateway import LLMGateway
 from app.llm.http_client import build_openrouter_client
+from app.llm.local_embeddings import LocalEmbeddingModel
 from app.llm.quota import (
     QuotaController,
     UtcClock,
@@ -28,6 +29,7 @@ class LLMServices:
     breakers: CircuitBreakerRegistry
     gateway: LLMGateway
     embeddings: EmbeddingClient
+    query_embeddings: EmbeddingClient
     decisions: DecisionClient
 
     async def close(self) -> None:
@@ -64,11 +66,17 @@ def build_llm_services(
         max_backoff_seconds=settings.llm_max_backoff_seconds,
         sleep=sleep,
     )
+    local_model = LocalEmbeddingModel(settings) if settings.embedding_provider == "local" else None
+
+    def embedding_client(prefix: str) -> EmbeddingClient:
+        return EmbeddingClient(settings, client, runner, session_factory, local_model=local_model, prefix=prefix)
+
     return LLMServices(
         http_client=client,
         quota=quota,
         breakers=breakers,
         gateway=LLMGateway(settings, client, runner, breakers),
-        embeddings=EmbeddingClient(settings, client, runner, session_factory),
+        embeddings=embedding_client(settings.embedding_document_prefix),
+        query_embeddings=embedding_client(settings.embedding_query_prefix),
         decisions=DecisionClient(settings, client, quota, breakers),
     )

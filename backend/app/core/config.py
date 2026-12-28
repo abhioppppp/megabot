@@ -26,6 +26,7 @@ ModelList = Annotated[list[str], NoDecode]
 ParserBackend = Literal["pymupdf", "docling"]
 CriticRetryStrategy = Literal["stricter_prompt", "deeper_retrieval"]
 PlannerMode = Literal["llm", "decision"]
+EmbeddingProvider = Literal["openrouter", "local"]
 Probability = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
@@ -49,7 +50,10 @@ class Settings(BaseSettings):
     router_models: ModelList = []
     answer_models: ModelList = []
     model_capabilities: dict[str, ModelCapabilities] = {}
+    embedding_provider: EmbeddingProvider = "openrouter"
     embedding_model: str = ""
+    embedding_document_prefix: str = ""
+    embedding_query_prefix: str = ""
     embedding_dim: int = 1024
     embed_batch_size: int = 64
 
@@ -168,6 +172,10 @@ class Settings(BaseSettings):
     @classmethod
     def parse_model_list(cls, value: Any) -> Any:
         return split_model_list(value)
+
+    @property
+    def local_models_dir(self) -> Path:
+        return self.data_dir / "models"
 
     @property
     def app_db_path(self) -> Path:

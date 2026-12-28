@@ -76,7 +76,7 @@ def get_retrieval_service(request: Request) -> RetrievalService:
     settings: Settings = request.app.state.settings
     return RetrievalService(
         request.app.state.session_factory,
-        request.app.state.llm_services.embeddings,
+        request.app.state.llm_services.query_embeddings,
         settings.rag_max_vector_distance,
     )
 

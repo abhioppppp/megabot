@@ -11,10 +11,11 @@ from app.db.migrations import upgrade_database
 from app.db.session import build_engine, build_session_factory
 from app.db.startup_checks import StartupCheckError, ensure_embedding_index
 from app.llm.errors import LLMError
-from app.scripts.reembed import ReembedRefused, reembed, target_settings
+from app.scripts.reembed import ReembedRefused, reembed
 from tests.conftest import build_test_settings
 from tests.graph_fakes import USER_A, USER_B, GraphCorpus
 from tests.llm_fakes import embedding_reply, error_reply, request_body
+from tests.local_embedding_fakes import LOCAL_MODEL, install_fake_fastembed
 
 OLD_MODEL = "test/embedding-model:free"
 NEW_MODEL = "test/new-embedding:free"
@@ -72,6 +73,10 @@ def corpus(old_settings: Settings) -> Iterator[GraphCorpus]:
     corpus.connection.commit()
     yield corpus
     corpus.close()
+
+
+def target_settings(settings: Settings, model: str, **overrides: object) -> Settings:
+    return settings.model_copy(update={"embedding_model": model, **overrides})
 
 
 def stored_vectors(corpus: GraphCorpus) -> list[tuple[str, str, list[float]]]:
@@ -197,11 +202,55 @@ async def test_waiting_ingestion_jobs_stop_the_switch(old_settings: Settings, co
     assert_unchanged(corpus)
 
 
-def test_paid_models_are_refused(old_settings: Settings) -> None:
+async def test_paid_models_are_refused(old_settings: Settings, corpus: GraphCorpus) -> None:
+    fake = FakeEmbeddings()
+
     with pytest.raises(ReembedRefused):
-        target_settings(old_settings, "test/new-embedding")
+        await reembed(target_settings(old_settings, "test/new-embedding"), confirmed=True, http_client=fake.client())
+
+    assert fake.bodies == []
+    assert_unchanged(corpus)
 
 
 async def test_the_current_model_is_refused(old_settings: Settings, corpus: GraphCorpus) -> None:
     with pytest.raises(ReembedRefused):
         await reembed(target_settings(old_settings, OLD_MODEL), confirmed=True, http_client=FakeEmbeddings().client())
+
+
+async def test_a_local_model_with_another_size_rebuilds_the_table_without_requests(
+    old_settings: Settings, corpus: GraphCorpus, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_model = install_fake_fastembed(monkeypatch)
+    openrouter = FakeEmbeddings()
+    settings = target_settings(
+        old_settings,
+        LOCAL_MODEL,
+        embedding_provider="local",
+        embedding_dim=3,
+        embedding_document_prefix="search_document:",
+        openrouter_api_key="",
+    )
+
+    assert await reembed(settings, confirmed=True, http_client=openrouter.client())
+
+    assert openrouter.bodies == []
+    assert "use no quota" in capsys.readouterr().out
+    assert [len(vector) for _, _, vector in stored_vectors(corpus)] == [3] * 4
+    assert all(text.startswith("search_document: ") for text in fake_model.seen)
+    await check_index(settings)
+
+
+async def test_a_failed_size_change_keeps_the_old_table(
+    old_settings: Settings, corpus: GraphCorpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fake_fastembed(monkeypatch)
+    corpus.connection.execute(
+        "CREATE TRIGGER refuse_index BEFORE INSERT ON embedding_indexes BEGIN SELECT RAISE(ABORT, 'refused'); END"
+    )
+    corpus.connection.commit()
+    settings = target_settings(old_settings, LOCAL_MODEL, embedding_provider="local", embedding_dim=3)
+
+    with pytest.raises(Exception, match="refused"):
+        await reembed(settings, confirmed=True)
+
+    assert_unchanged(corpus)

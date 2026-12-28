@@ -18,8 +18,9 @@ from app.db.session import (
     build_session_factory,
     open_autocommit_connection,
 )
+from app.db.startup_checks import StartupCheckError, ensure_embedding_model
 from app.ingestion.chunking import embedding_text
-from app.llm.embeddings import batched, content_hash
+from app.llm.embeddings import batched, content_hash, with_prefix
 from app.llm.errors import LLMError
 from app.llm.services import build_llm_services
 from app.models import EmbeddingCache, EmbeddingIndex
@@ -27,6 +28,7 @@ from app.models.base import new_uuid, utc_now
 
 FREE_MODEL_SUFFIX = ":free"
 LOOKUP_SIZE = 500
+FLOAT_BYTES = 4
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
 
 CHILD_CHUNKS_SQL = (
@@ -34,11 +36,19 @@ CHILD_CHUNKS_SQL = (
     "FROM chunks WHERE parent_chunk_id IS NOT NULL ORDER BY id"
 )
 UNFINISHED_JOBS_SQL = "SELECT count(*) FROM jobs WHERE status IN ('queued', 'running')"
+DROP_VECTORS_SQL = "DROP TABLE chunk_vectors"
 INSERT_VECTOR_SQL = "INSERT INTO chunk_vectors (chunk_id, user_id, document_id, embedding) VALUES (?, ?, ?, ?)"
 UPDATE_CHUNK_MODEL_SQL = (
     "UPDATE chunks SET metadata = json_set(metadata, '$.embedding_model', ?) WHERE parent_chunk_id IS NOT NULL"
 )
 INSERT_INDEX_SQL = "INSERT INTO embedding_indexes (id, model, dimension, created_at) VALUES (?, ?, ?, ?)"
+
+
+def create_vectors_sql(dimension: int) -> str:
+    return (
+        "CREATE VIRTUAL TABLE chunk_vectors USING vec0(chunk_id INTEGER PRIMARY KEY, user_id TEXT PARTITION KEY, "
+        f"document_id TEXT, embedding float[{int(dimension)}] distance_metric=cosine)"
+    )
 
 
 class ReembedRefused(RuntimeError):
@@ -60,23 +70,33 @@ class ReembedPlan:
     children: list[StoredChild]
     missing: int
     batch_size: int
+    local: bool
 
     @property
     def requests(self) -> int:
-        return math.ceil(self.missing / self.batch_size)
+        return 0 if self.local else math.ceil(self.missing / self.batch_size)
+
+    def cost(self) -> str:
+        if self.local:
+            return "They are computed on this computer and use no quota."
+        return f"This takes {self.requests} embedding request(s) if none has to be retried."
 
     def describe(self) -> str:
         return (
             f"Re-embed {len(self.children)} passages from {self.current_model} to {self.target_model}: "
-            f"{self.missing} distinct texts still need a vector, which takes {self.requests} embedding request(s) "
-            "if none has to be retried."
+            f"{self.missing} distinct texts still need a vector. {self.cost()}"
         )
 
 
-def target_settings(settings: Settings, model: str) -> Settings:
-    if not model.endswith(FREE_MODEL_SUFFIX):
-        raise ReembedRefused(f"{model!r} is not a free model. Only ids ending in ':free' are allowed.")
-    return settings.model_copy(update={"embedding_model": model})
+def ensure_allowed_target(settings: Settings) -> None:
+    try:
+        ensure_embedding_model(settings)
+    except StartupCheckError as error:
+        raise ReembedRefused(str(error)) from error
+    if settings.embedding_provider == "openrouter" and not settings.embedding_model.endswith(FREE_MODEL_SUFFIX):
+        raise ReembedRefused(
+            f"EMBEDDING_MODEL is {settings.embedding_model!r}. Only OpenRouter ids ending in ':free' are allowed."
+        )
 
 
 async def read_children(connection: aiosqlite.Connection) -> list[StoredChild]:
@@ -102,9 +122,9 @@ async def active_index(session_factory: async_sessionmaker[AsyncSession]) -> Emb
 
 
 async def count_missing(
-    session_factory: async_sessionmaker[AsyncSession], model: str, children: list[StoredChild]
+    session_factory: async_sessionmaker[AsyncSession], settings: Settings, children: list[StoredChild]
 ) -> int:
-    hashes = list({content_hash(child.embed_text) for child in children})
+    hashes = list({content_hash(with_prefix(settings.embedding_document_prefix, child.embed_text)) for child in children})
     saved = 0
     async with session_factory() as session:
         for chunk in batched(hashes, LOOKUP_SIZE):
@@ -112,7 +132,11 @@ async def count_missing(
                 await session.scalar(
                     select(func.count())
                     .select_from(EmbeddingCache)
-                    .where(EmbeddingCache.model == model, EmbeddingCache.content_hash.in_(chunk))
+                    .where(
+                        EmbeddingCache.model == settings.embedding_model,
+                        EmbeddingCache.content_hash.in_(chunk),
+                        func.length(EmbeddingCache.embedding) == settings.embedding_dim * FLOAT_BYTES,
+                    )
                 )
                 or 0
             )
@@ -124,17 +148,22 @@ async def build_plan(settings: Settings, engine: AsyncEngine) -> ReembedPlan:
         raise ReembedRefused("The database schema is not current. Run 'npm run db:upgrade' from the repo root.")
     session_factory = build_session_factory(engine)
     index = await active_index(session_factory)
-    if index.model == settings.embedding_model:
-        raise ReembedRefused(f"The embedding index already uses {index.model}.")
-    if index.dimension != settings.embedding_dim:
-        raise ReembedRefused(f"EMBEDDING_DIM is {settings.embedding_dim} but the index uses {index.dimension}.")
+    if (index.model, index.dimension) == (settings.embedding_model, settings.embedding_dim):
+        raise ReembedRefused(f"The embedding index already uses {index.model}, which is EMBEDDING_MODEL in .env.")
     connection = await open_autocommit_connection(settings.app_db_path)
     try:
         children = await read_children(connection)
     finally:
         await connection.close()
-    missing = await count_missing(session_factory, settings.embedding_model, children)
-    return ReembedPlan(index.model, settings.embedding_model, children, missing, settings.embed_batch_size)
+    missing = await count_missing(session_factory, settings, children)
+    return ReembedPlan(
+        current_model=index.model,
+        target_model=settings.embedding_model,
+        children=children,
+        missing=missing,
+        batch_size=settings.embed_batch_size,
+        local=settings.embedding_provider == "local",
+    )
 
 
 async def fetch_vectors(
@@ -159,7 +188,8 @@ async def replace_vectors(
         for child, vector in zip(children, vectors, strict=True)
     ]
     model = settings.embedding_model
-    await connection.execute("DELETE FROM chunk_vectors")
+    await connection.execute(DROP_VECTORS_SQL)
+    await connection.execute(create_vectors_sql(settings.embedding_dim))
     await connection.executemany(INSERT_VECTOR_SQL, rows)
     await connection.execute(UPDATE_CHUNK_MODEL_SQL, (model,))
     created_at = utc_now().strftime(TIMESTAMP_FORMAT)
@@ -183,6 +213,7 @@ async def swap_vectors(settings: Settings, children: list[StoredChild], vectors:
 async def reembed(
     settings: Settings, confirmed: bool, fetch_only: bool = False, http_client: httpx.AsyncClient | None = None
 ) -> bool:
+    ensure_allowed_target(settings)
     engine = build_engine(settings.app_db_path)
     try:
         plan = await build_plan(settings, engine)
@@ -198,25 +229,23 @@ async def reembed(
         await swap_vectors(settings, plan.children, vectors)
     finally:
         await engine.dispose()
-    print(f"The index now uses {plan.target_model}. Set EMBEDDING_MODEL={plan.target_model} in .env and start the API.")
+    print(f"The index now uses {plan.target_model}. You can start the API.")
     return True
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Rebuild every document vector with another free embedding model. Stop the API and back up data first."
+        description="Rebuild every document vector with the embedding model set in .env. Stop the API and back up data first."
     )
-    parser.add_argument("--model", required=True, help="Embedding model id to switch to, ending in ':free'")
     parser.add_argument("--fetch-only", action="store_true", help="Fetch and save the vectors without switching the index")
-    parser.add_argument("--yes", action="store_true", help="Confirm the printed number of requests")
+    parser.add_argument("--yes", action="store_true", help="Confirm the printed plan")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     arguments = parse_arguments(argv)
     try:
-        settings = target_settings(get_settings(), arguments.model)
-        done = asyncio.run(reembed(settings, arguments.yes, arguments.fetch_only))
+        done = asyncio.run(reembed(get_settings(), arguments.yes, arguments.fetch_only))
     except (ReembedRefused, LLMError) as error:
         print(f"Stopped, the index was not changed: {error}")
         return 1
