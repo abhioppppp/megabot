@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.llm.types import EmbeddingResult
 
 RRF_CONSTANT = 60
+APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'"})
 TOKEN_PATTERN = re.compile(r"[^\W_]+(?:[.'\-][^\W_]+)*")
 STOPWORDS: frozenset[str] = frozenset(
     {
@@ -85,9 +86,16 @@ class SourceChunk:
     content: str
 
 
+def without_possessive(token: str) -> str:
+    if len(token) > 2 and token[-2:].lower() == "'s":
+        return token[:-2]
+    return token
+
+
 def sanitize_fts_query(query: str) -> str | None:
     tokens: list[str] = []
-    for token in TOKEN_PATTERN.findall(query):
+    for raw_token in TOKEN_PATTERN.findall(query.translate(APOSTROPHES)):
+        token = without_possessive(raw_token)
         if token.lower() in STOPWORDS or token in tokens:
             continue
         tokens.append(token)

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.db.migrations import upgrade_database
-from app.db.startup_checks import StartupCheckError
+from app.db.startup_checks import StartupCheckError, ensure_graph_settings
 from app.main import create_app
 from tests.conftest import build_test_settings
 
@@ -94,3 +94,21 @@ def test_llm_mode_needs_no_decision_model(tmp_path: Path) -> None:
     upgrade_database(settings)
 
     start_app(settings)
+
+
+def test_graph_settings_report_a_broken_terms_file(tmp_path: Path) -> None:
+    terms = tmp_path / "terms.jsonl"
+    terms.write_text("not json\n", encoding="utf-8")
+    settings = build_test_settings(tmp_path / "data", graph_enabled=True, graph_entity_terms_file=terms)
+
+    with pytest.raises(StartupCheckError, match="line 1"):
+        ensure_graph_settings(settings)
+
+
+def test_graph_settings_are_ignored_when_the_graph_is_off(tmp_path: Path) -> None:
+    terms = tmp_path / "terms.jsonl"
+    terms.write_text("not json\n", encoding="utf-8")
+
+    ensure_graph_settings(build_test_settings(tmp_path / "data", graph_entity_terms_file=terms))
+    ensure_graph_settings(build_test_settings(tmp_path / "data", graph_enabled=True))
+

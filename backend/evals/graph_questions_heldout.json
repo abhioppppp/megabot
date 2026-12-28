@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "status": "draft",
+  "review_note": "Twenty held-out questions on the graph corpus: held-01 to held-14 are multi-hop, held-15 to held-20 single-hop. Written before any graph ranking change and never used to tune it. Report them apart from graph_questions.json. Every question and label is a draft written by Claude Code; the passages each question needs are in graph_corpus/corpus.json.",
+  "catalogs": {
+    "graph_workspace": {
+      "documents": [
+        {
+          "name": "team_directory.pdf",
+          "kind": "prose"
+        },
+        {
+          "name": "project_atlas_design.pdf",
+          "kind": "prose"
+        },
+        {
+          "name": "incident_reports.pdf",
+          "kind": "prose"
+        },
+        {
+          "name": "vendors_and_audits.pdf",
+          "kind": "prose"
+        },
+        {
+          "name": "q3_board_minutes.pdf",
+          "kind": "prose"
+        },
+        {
+          "name": "customer_accounts.pdf",
+          "kind": "prose"
+        }
+      ],
+      "tables": [],
+      "tools": false
+    }
+  },
+  "questions": [
+    {"id": "held-01", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which vendor stores backups for the cache that Atlas uses for catalogue lookups?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Atlas -> Cobalt -> Nimbus Systems backups."},
+    {"id": "held-02", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Who owns the postmortem for the outage of the database that Kestrel scanners sync to?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Kestrel -> Falcon -> outage postmortem owner."},
+    {"id": "held-03", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which customer was affected when Kestrel scanners failed to sync in August?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Kestrel sync failure -> Harbor Logistics uses Kestrel."},
+    {"id": "held-04", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which team is run by the manager of the engineer working on Project Helios?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Helios -> Priya Raman -> Meera Iyer -> Data Platform team."},
+    {"id": "held-05", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Was the data source that Project Helios forecasts from ever hit by an incident?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Helios -> Lumen pipeline -> lost events."},
+    {"id": "held-06", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "What did the auditor conclude about the pipeline that receives Atlas checkout events?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Checkout events -> Lumen -> Keller & Stone finding."},
+    {"id": "held-07", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Who now owns the access reviews that the Falcon audit found missing, and which office is that person in?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Falcon audit -> access reviews -> Sofia Marquez -> Berlin."},
+    {"id": "held-08", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which office manages the contract with the company that supplies the Falcon database?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Falcon -> Nimbus Systems -> contract managed in Berlin."},
+    {"id": "held-09", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Who looks after the retailer whose online storefront runs on Project Atlas?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Atlas -> Brightline Retail -> Aisha Bello."},
+    {"id": "held-10", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "When does the contract renew for the customer whose storefront is built on Atlas?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Atlas -> Brightline Retail -> contract renewal."},
+    {"id": "held-11", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "What did the board ask for about the cache that Project Atlas uses?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Atlas -> Cobalt -> board cost review."},
+    {"id": "held-12", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "How many warehouses does the customer that uses Project Kestrel operate?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Kestrel -> Harbor Logistics -> twelve warehouses."},
+    {"id": "held-13", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Did the database that Kestrel scanners sync to have any problems during the September quarter-end?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Kestrel -> Falcon -> replica lag."},
+    {"id": "held-14", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "What other duties does the person who owns the March Falcon outage postmortem have?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Postmortem owner -> Tomas Novak -> on-call manager and reliability review."},
+    {"id": "held-15", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "How many employees does Orbis Labs have?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."},
+    {"id": "held-16", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "When does the Nimbus Systems contract renew?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."},
+    {"id": "held-17", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "What caused the Kestrel scanner sync failure in August?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."},
+    {"id": "held-18", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "How many orders per minute can Atlas handle?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."},
+    {"id": "held-19", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "When is Brightline Retail's peak season?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."},
+    {"id": "held-20", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which project's budget request did the board defer to Q4?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": false, "note": "Single passage."}
+  ]
+}

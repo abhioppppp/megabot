@@ -147,7 +147,7 @@ To try a mixed question, upload `samples\usa_presidents.pdf` and `samples\presid
 
 Choose **Documents** to answer from your uploaded text. The scope menu next to the switch searches all of your documents or only the ones you tick. Only ready documents with text in the vector store can be chosen.
 
-Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search, merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, GenWorxBot says so and makes no chat request.
+Each question runs a hybrid search over your own child chunks: a vector search (one embedding request, or none when the same question was embedded before) and an FTS5 keyword search (porter stemming, so "supplies" finds "supplied"; a possessive 's is dropped from query words), merged with reciprocal rank fusion. The best hits are swapped for their parent passages, duplicates are dropped, and the passages are trimmed to `RAG_CONTEXT_TOKENS` and sent as numbered sources with one answer-model request. If nothing relevant is found, GenWorxBot says so and makes no chat request.
 
 Answers cite sources as superscript numbers. Hover a number to see the matching snippet; click it, or an entry in the **Sources** list under the answer, to read the whole passage with its file name and page. Citations are saved with the message.
 
@@ -350,6 +350,13 @@ All settings come from `.env` at the repo root. The backend and Vite both read i
 | `DECISION_REWRITE_THRESHOLD` | needs_rewrite probability at or above which the LLM planner rewrites the question, default 0.5 |
 | `DECISION_STATE_CHARACTERS` | Size cap for the documents, tables, recent turns and message sent to the decision model, default 6000, minimum 2500. The message is never cut: if it does not fit (with 1500 characters kept for context), the decision is skipped and the LLM planner runs |
 | `GRAPH_HISTORY_MESSAGES` | Messages kept in each thread's checkpointed state, default 20 |
+| `GRAPH_ENABLED` | Entity graph retrieval, default false. When on, ingestion extracts entities with spaCy (`en_core_web_sm`, no LLM calls) and RAG may add passages that normal search missed, ranked by personalized PageRank over the entity-passage graph, starting from the question's entities and the best normal results. Run `npm run db:upgrade` first, then queue entities for existing documents with `uv run python -m app.scripts.backfill_entities` inside `backend` |
+| `GRAPH_MAX_HOPS` | How far the graph around the question's entities and the best normal results reaches, in entity hops, default 2, at most 4 |
+| `GRAPH_SLOTS` | Graph passages added on top of all `RAG_TOP_N` normal results, default 3. Normal results fill `RAG_CONTEXT_TOKENS` first; graph passages only use what is left |
+| `GRAPH_SEED_PASSAGES` | Best normal results the PageRank walk starts from, next to the question's entities, default 5 |
+| `GRAPH_RESTART_PROBABILITY` | Chance the walk jumps back to its start at each step, default 0.3. Rare entities carry more weight than common ones; none are skipped |
+| `GRAPH_HINT_THRESHOLD` | The planner's multi_hop probability below which the graph is not consulted, default 0.3. When there is no hint the graph is consulted |
+| `GRAPH_ENTITY_TERMS_FILE` | Optional JSONL file of extra entity patterns, one `{"label": "PERSON", "pattern": "Ravi"}` per line, relative to the repo root. Changing it marks every document's entities as stale for the backfill |
 | `HYBRID_DOCUMENT_CONTEXT_CHARACTERS` | Passage text passed to the SQL prompt when documents come first, default 3000 |
 | `MODEL_CAPABILITIES` | JSON of per-model flags `supports_tools` and `supports_json_mode`; printed by `list_free_models` |
 | `EMBEDDING_MODEL` | OpenRouter embedding model id. Required; recorded in `embedding_indexes` on first start |

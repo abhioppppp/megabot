@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from collections.abc import AsyncIterator, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -34,8 +34,10 @@ from app.llm.errors import AllModelsFailed, FailedAttempt, StructuredOutputError
 from app.llm.types import ChatMessage, LLMResult, StructuredResult, Tier
 from app.main import create_app
 from app.schemas.threads import ChatMode
+from app.services.graph_retrieval import GraphRetrieval
 from app.services.retrieval import FusedHit, HybridResult, SourceChunk
 from tests.conftest import build_test_settings
+from tests.graph_fakes import GraphCorpus, ScriptedRetrieval, fused
 from tests.test_sql_agent import (
     ALICE,
     BOB,
@@ -278,6 +280,40 @@ async def test_documents_first_passes_passages_into_the_sql_prompt(harness: Grap
     assert harness.node_order() == [("rag_node", "start"), ("rag_node", "end"), ("sql_node", "start"), ("sql_node", "end")]
     assert state["data_result"] is not None and state["data_result"]["used_document_context"]
     assert len(harness.answers.prompts) == 1
+
+
+async def test_hybrid_document_half_uses_the_same_graph_retrieval(
+    harness: GraphHarness, graph_settings: Settings
+) -> None:
+    corpus = GraphCorpus(graph_settings)
+    ravi = corpus.passage("doc-usa", ALICE, "Ravi leads Project Atlas.")
+    bridge = corpus.passage("doc-usa", ALICE, "Project Atlas uses the Falcon database.")
+    outage = corpus.passage("doc-usa", ALICE, "Falcon had an outage on 3 March.")
+    corpus.mention(ALICE, ravi, "Ravi", "Project Atlas")
+    corpus.mention(ALICE, bridge, "Project Atlas", "Falcon")
+    corpus.mention(ALICE, outage, "Falcon")
+    corpus.close()
+    session_factory = build_session_factory(harness.engine)
+    deps = replace(
+        harness.deps(),
+        retrieval=ScriptedRetrieval(session_factory, [fused(ravi, 1), fused(outage, 2)]),
+        settings=graph_settings.model_copy(update={"graph_enabled": True}),
+        graph=GraphRetrieval(session_factory),
+    )
+    harness.structured.replies = [Plan(route="hybrid", combine=["documents", "data"], documents_first=True)]
+    harness.sql.replies = [plan_reply(GOOD_SQL)]
+    context = GraphContext(run=harness.emitter, deps=deps, history=[])
+
+    await run_turn(
+        harness.graph, context, "Was Ravi's project hit by an outage, and what did North sell?", "thread-g", ALICE, "auto"
+    )
+
+    sql_prompt = "\n".join(message["content"] for message in harness.sql.calls[0])
+    assert "Project Atlas uses the Falcon database." in sql_prompt
+    assert "Project Atlas uses the Falcon database." in harness.answers.prompts[0][1]["content"]
+    assert harness.emitter.trace_end("decide_retrieval")["decision"] == "graph"
+    assert [source.origin for source in context.output.sources][-1] == "graph"
+    assert harness.emitter.trace_end("rag_node")["graph_sources"] == 1
 
 
 async def test_a_failing_part_does_not_block_the_others(harness: GraphHarness) -> None:

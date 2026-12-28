@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Document, Job
+from app.models.job import INGEST_JOB
 
 SQLITE_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
 
@@ -29,6 +30,7 @@ class ClaimedJob:
     id: str
     document_id: str
     attempts: int
+    kind: str = INGEST_JOB
     log: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -54,6 +56,7 @@ async def claim_next_job(connection: aiosqlite.Connection, now: datetime) -> Cla
         id=values["id"],
         document_id=values["document_id"],
         attempts=int(values["attempts"]),
+        kind=str(values.get("kind") or INGEST_JOB),
         log=decode_log(values.get("log")),
     )
 
@@ -71,12 +74,14 @@ async def requeue_stale_jobs(
     async with session_factory() as session:
         stale = (
             await session.execute(
-                select(Job.id, Job.document_id).where(Job.status == "running", Job.locked_at < locked_before)
+                select(Job.id, Job.document_id, Job.kind).where(
+                    Job.status == "running", Job.locked_at < locked_before
+                )
             )
         ).all()
         if not stale:
             return []
-        job_ids = [job_id for job_id, _document_id in stale]
+        job_ids = [job_id for job_id, _document_id, _kind in stale]
         await session.execute(
             update(Job)
             .where(Job.id.in_(job_ids))
@@ -84,7 +89,7 @@ async def requeue_stale_jobs(
         )
         await session.execute(
             update(Document)
-            .where(Document.id.in_([document_id for _job_id, document_id in stale]))
+            .where(Document.id.in_([document_id for _job_id, document_id, kind in stale if kind == INGEST_JOB]))
             .values(status="queued")
         )
         await session.commit()
@@ -190,6 +195,38 @@ async def mark_interrupted(session_factory: async_sessionmaker[AsyncSession], jo
         {"status": "queued", "locked_at": None, "available_at": None},
         {"status": "queued"},
     )
+
+
+async def update_job_only(
+    session_factory: async_sessionmaker[AsyncSession], job: ClaimedJob, values: dict[str, object]
+) -> None:
+    async with session_factory() as session:
+        await session.execute(update(Job).where(Job.id == job.id).values(**values))
+        await session.commit()
+
+
+async def finish_entities_job(
+    session_factory: async_sessionmaker[AsyncSession], job: ClaimedJob, entry: dict[str, Any]
+) -> None:
+    await update_job_only(
+        session_factory,
+        job,
+        {"status": "done", "error": None, "locked_at": None, "step": "extract_entities", "log": [*job.log, entry]},
+    )
+
+
+async def fail_entities_job(
+    session_factory: async_sessionmaker[AsyncSession], job: ClaimedJob, error: str, entry: dict[str, Any]
+) -> None:
+    await update_job_only(
+        session_factory,
+        job,
+        {"status": "failed", "error": error, "locked_at": None, "step": "extract_entities", "log": [*job.log, entry]},
+    )
+
+
+async def requeue_entities_job(session_factory: async_sessionmaker[AsyncSession], job: ClaimedJob) -> None:
+    await update_job_only(session_factory, job, {"status": "queued", "locked_at": None, "available_at": None})
 
 
 async def load_document(session_factory: async_sessionmaker[AsyncSession], document_id: str) -> Document | None:

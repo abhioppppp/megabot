@@ -106,13 +106,18 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
+function ragDetail(sources: number, graphSources: unknown): string {
+  const graph = typeof graphSources === 'number' && graphSources > 0 ? ` · ${graphSources} graph` : ''
+  return `${plural(sources, 'chunk')}${graph}`
+}
+
 function nodeDetail(id: CoreNodeId, step: TraceStep): string | null {
   const output = step.output
   switch (id) {
     case 'planner':
       return typeof output.route === 'string' ? output.route : null
     case 'rag_node':
-      return Array.isArray(output.sources) ? plural(output.sources.length, 'chunk') : null
+      return Array.isArray(output.sources) ? ragDetail(output.sources.length, output.graph_sources) : null
     case 'sql_node':
       return typeof output.rows === 'number' ? plural(output.rows, 'row') : null
     case 'tool_node':

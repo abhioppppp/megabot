@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "status": "draft",
+  "review_note": "Ten multi-hop questions for graph retrieval, kept apart from planner_questions.json so the 60-question runs stay comparable. Every question and label is a draft written by Claude Code. The passages each question needs are listed in graph_corpus/corpus.json.",
+  "catalogs": {
+    "graph_workspace": {
+      "documents": [
+        {"name": "team_directory.pdf", "kind": "prose"},
+        {"name": "project_atlas_design.pdf", "kind": "prose"},
+        {"name": "incident_reports.pdf", "kind": "prose"},
+        {"name": "vendors_and_audits.pdf", "kind": "prose"},
+        {"name": "q3_board_minutes.pdf", "kind": "prose"},
+        {"name": "customer_accounts.pdf", "kind": "prose"}
+      ],
+      "tables": [],
+      "tools": false
+    }
+  },
+  "questions": [
+    {"id": "graph-01", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Was Ravi's project affected by any outage?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Ravi -> Project Atlas -> Falcon -> outage."},
+    {"id": "graph-02", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which vendor supplies the database that Project Atlas depends on?", "expected_route": "rag", "expected_multi_hop": true, "expected_needs_rewrite": false, "note": "Project Atlas -> Falcon -> Nimbus Systems."},
+    {"id": "graph-03", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Who manages the team that owns the Falcon database?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Falcon -> Data Platform team -> Meera Iyer."},
+    {"id": "graph-04", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Did the board approve budget for the project Ravi leads?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Ravi -> Project Atlas -> board approval."},
+    {"id": "graph-05", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which office hosts the teams whose projects depend on the Falcon database?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Falcon -> Project Atlas and Project Kestrel -> Pune office."},
+    {"id": "graph-06", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "What did the auditor say about the system that stores Project Atlas customer data?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Project Atlas -> Falcon -> Keller & Stone finding."},
+    {"id": "graph-07", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Is anyone who reports to Meera working on a project that was delayed?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Meera -> Daniel Okafor -> Project Kestrel -> delay. Priya's Project Helios is on schedule."},
+    {"id": "graph-08", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which conference did the author of the Project Atlas design document present at?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Project Atlas design document -> Kenji Watanabe -> DataSummit 2026."},
+    {"id": "graph-09", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Which customers use a product built on the Falcon database?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Falcon -> Project Atlas and Project Kestrel -> Brightline Retail and Harbor Logistics."},
+    {"id": "graph-10", "status": "draft", "category": "rag", "catalog": "graph_workspace", "question": "Who should I contact about the outage that hit Ravi's project?", "expected_route": "rag", "expected_needs_rewrite": false, "expected_multi_hop": true, "note": "Ravi -> Project Atlas -> Falcon outage -> Tomas Novak owns the postmortem."}
+  ]
+}

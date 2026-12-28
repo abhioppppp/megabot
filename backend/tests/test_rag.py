@@ -198,6 +198,31 @@ def test_fts_sanitizer_quotes_tokens_and_drops_operators() -> None:
     assert sanitize_fts_query('he said ""quoted"" AND/OR') == '"he" OR "said" OR "quoted"'
 
 
+def test_fts_sanitizer_strips_possessives_with_either_apostrophe() -> None:
+    assert sanitize_fts_query("Ravi's budget") == '"Ravi" OR "budget"'
+    assert sanitize_fts_query("Ravi\u2019s budget") == '"Ravi" OR "budget"'
+    assert sanitize_fts_query("RAVI'S team and Ravi") == '"RAVI" OR "team" OR "Ravi"'
+    assert sanitize_fts_query("it's") is None
+    assert sanitize_fts_query("Ravi's Ravi\u2019s") == '"Ravi"'
+
+
+async def test_keyword_search_matches_possessives_and_word_forms_within_one_user(rag: RagEnvironment) -> None:
+    budget = rag.corpus.passage("doc-a", USER_A, "Ravi approved the hardware budget.", [1.0, 0.0, 0.0, 0.0])
+    vendor = rag.corpus.passage("doc-a2", USER_A, "Nimbus Systems supplied the sensors.", [0.0, 1.0, 0.0, 0.0])
+    rag.corpus.passage("doc-b", USER_B, "Ravi supplied his own budget notes.", [1.0, 0.0, 0.0, 0.0])
+    retrieval = rag.retrieval()
+
+    straight = await retrieval.keyword_search("Ravi's", 10, USER_A)
+    curly = await retrieval.keyword_search("Ravi\u2019s", 10, USER_A)
+    supplies = await retrieval.keyword_search("supplies", 10, USER_A)
+    other_user = await retrieval.keyword_search("Ravi's supplies", 10, USER_B)
+
+    assert [hit.chunk_id for hit in straight] == [budget]
+    assert [hit.chunk_id for hit in curly] == [budget]
+    assert [hit.chunk_id for hit in supplies] == [vendor]
+    assert {hit.document_id for hit in other_user} == {"doc-b"}
+
+
 async def test_user_never_retrieves_another_users_chunks(rag: RagEnvironment) -> None:
     query_vector = [1.0, 0.0, 0.0, 0.0]
     rag.corpus.passage("doc-b", USER_B, "Secret launch codes for project falcon.", query_vector)
@@ -245,7 +270,7 @@ async def test_exact_term_is_found_by_hybrid_search_when_vectors_rank_it_lower(r
     query = "What does clause 4.2.1 say?"
     query_vector = [1.0, 0.0, 0.0, 0.0]
     rag.embedder.vectors[query] = query_vector
-    rag.corpus.passage("doc-a", USER_A, "Termination clauses are explained in general terms.", [1.0, 0.1, 0.0, 0.0])
+    rag.corpus.passage("doc-a", USER_A, "Termination rules are explained in general terms.", [1.0, 0.1, 0.0, 0.0])
     rag.corpus.passage("doc-a", USER_A, "Each section of the contract may be amended.", [1.0, 0.2, 0.0, 0.0])
     exact = rag.corpus.passage(
         "doc-a", USER_A, "Clause 4.2.1: the supplier must give ninety days notice.", [1.0, 0.6, 0.0, 0.0]

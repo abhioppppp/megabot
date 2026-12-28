@@ -1,5 +1,7 @@
 import asyncio
 
+from app.core.config import Settings
+from app.ingestion.entities import extract_entities_step
 from app.ingestion.file_types import (
     FileRejected,
     require_matching_content,
@@ -79,3 +81,9 @@ DEFAULT_PIPELINE: Pipeline = (
     PipelineStep("store_tables", store_tables),
     PipelineStep("store_chunks", store_chunks),
 )
+
+ENTITY_STEP = PipelineStep("extract_entities", extract_entities_step)
+
+
+def pipeline_for(settings: Settings) -> Pipeline:
+    return (*DEFAULT_PIPELINE, ENTITY_STEP) if settings.graph_enabled else DEFAULT_PIPELINE

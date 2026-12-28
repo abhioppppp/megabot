@@ -21,6 +21,8 @@ class NumberedSource:
     content: str
     snippet: str
     score: float
+    origin: str = "normal"
+    entity_path: tuple[str, ...] = ()
 
 
 def without_code(text: str) -> str:

@@ -109,13 +109,19 @@ class AnswerCache:
         self._session_factory = session_factory
 
     async def scope_for(
-        self, user_id: str, mode: str, question: str, document_ids: Sequence[str] | None
+        self,
+        user_id: str,
+        mode: str,
+        question: str,
+        document_ids: Sequence[str] | None,
+        retrieval_marker: str = "",
     ) -> CacheScope:
         async with self._session_factory() as session:
             rows = await session.execute(document_scope_query(user_id, document_ids))
             versions = [f"{row[0]}:{row[1]}" for row in rows]
         marker = "selected" if document_ids is not None else "all"
-        return CacheScope(user_id, mode, normalize_question(question), scope_hash([marker, *versions]))
+        parts = [marker, *versions, *([retrieval_marker] if retrieval_marker else [])]
+        return CacheScope(user_id, mode, normalize_question(question), scope_hash(parts))
 
     async def find_exact(self, scope: CacheScope) -> CacheMatch | None:
         async with self._session_factory() as session:

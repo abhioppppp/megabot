@@ -1,5 +1,6 @@
 import type { Citation } from '@/features/chat/chatApi'
 import { planFromData, type PlanView } from '@/features/trace/planView'
+import { retrievalDecisionFromData, type RetrievalDecisionView } from '@/features/trace/retrievalDecisionView'
 import { LLM_CALL_NODE, RUN_SUMMARY_NODE, type TraceStep } from '@/features/trace/traceSteps'
 
 export interface RetrievalHitRow {
@@ -16,6 +17,7 @@ export interface RetrievalHitRow {
 export type TimelineItem =
   | { kind: 'plan'; key: string; step: TraceStep; planner: TraceStep | null; plan: PlanView }
   | { kind: 'retrieval'; key: string; step: TraceStep; hits: RetrievalHitRow[] }
+  | { kind: 'retrieval_decision'; key: string; step: TraceStep; view: RetrievalDecisionView }
   | { kind: 'sql'; key: string; step: TraceStep; repairs: TraceStep[]; validated: TraceStep | null; executed: TraceStep | null }
   | { kind: 'tool'; key: string; step: TraceStep }
   | { kind: 'llm'; key: string; step: TraceStep }
@@ -122,6 +124,14 @@ export function buildTimeline(steps: TraceStep[], citations: Citation[]): Timeli
     if (step.node === 'retrieval' && step.status !== 'skipped') {
       items.push({ kind: 'retrieval', key: step.id, step, hits: retrievalHits(steps, index, citations) })
       return
+    }
+    if (step.node === 'decide_retrieval' && step.status !== 'running') {
+      const context = steps.slice(index).find((candidate) => candidate.node === 'context')
+      const view = retrievalDecisionFromData(step.output, context?.output ?? null)
+      if (view !== null) {
+        items.push({ kind: 'retrieval_decision', key: step.id, step, view })
+        return
+      }
     }
     if (step.node === 'sql_generated') {
       currentSql = { kind: 'sql', key: step.id, step, repairs: [], validated: null, executed: null }

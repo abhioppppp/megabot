@@ -6,7 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.db.health import check_vector_extension
 from app.db.migrations import current_revision, head_revision
+from app.ingestion.entity_extraction import SPACY_MODEL, model_is_installed
 from app.models import EmbeddingIndex
+from app.services.entity_terms import EntityTermsError, load_entity_terms
 
 VECTOR_DIMENSION_PATTERN = re.compile(r"embedding\s+float\[(\d+)\]", re.IGNORECASE)
 
@@ -68,6 +70,20 @@ def ensure_decision_model(settings: Settings) -> None:
         raise StartupCheckError(
             "DECISION_GUARD_ALLOW_THRESHOLD must be lower than DECISION_GUARD_BLOCK_THRESHOLD."
         )
+
+
+def ensure_graph_settings(settings: Settings) -> None:
+    if not settings.graph_enabled:
+        return
+    if not model_is_installed():
+        raise StartupCheckError(
+            f"GRAPH_ENABLED is true but the spaCy model {SPACY_MODEL} is not installed. "
+            "Run 'uv sync' inside backend, or set GRAPH_ENABLED=false."
+        )
+    try:
+        load_entity_terms(settings.graph_entity_terms_file)
+    except EntityTermsError as error:
+        raise StartupCheckError(str(error)) from error
 
 
 async def ensure_schema_is_current(engine: AsyncEngine, settings: Settings) -> None:
@@ -138,6 +154,7 @@ async def run_startup_checks(
     ensure_google_client_id(settings)
     ensure_embedding_model(settings)
     ensure_decision_model(settings)
+    ensure_graph_settings(settings)
     await ensure_vector_extension(engine)
     await ensure_schema_is_current(engine, settings)
     await ensure_vector_table_dimension(engine, settings)
